@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <!-- Synthetic scene for the plugin preview; not a real location. -->
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f6f5c"/><stop offset="1" stop-color="#5e4539"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a79a8b"/><stop offset="1" stop-color="#6f655b"/></linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2f6470"/><stop offset="1" stop-color="#234b55"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffe2a3" stop-opacity="0.75"/><stop offset="1" stop-color="#ffe2a3" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#wall)"/>
+  <g stroke="#4c372d" stroke-width="2" stroke-opacity="0.5">
+    <path d="M0 30H640M0 62H640M0 94H640M0 126H640M0 158H640M0 190H640M0 222H640M0 254H640"/>
+  </g>
+  <rect y="270" width="640" height="90" fill="url(#floor)"/>
+  <path d="M0 300H640M0 334H640M120 270L70 360M320 270V360M520 270L570 360" stroke="#574e45" stroke-width="2" stroke-opacity="0.6"/>
+  <rect x="236" y="34" width="168" height="240" fill="#efe6d8"/>
+  <rect x="250" y="48" width="140" height="224" fill="url(#door)"/>
+  <rect x="266" y="64" width="108" height="62" fill="#f6d998"/>
+  <path d="M320 64V126M266 95H374" stroke="#234b55" stroke-width="5"/>
+  <rect x="266" y="142" width="46" height="112" fill="none" stroke="#1a3a43" stroke-width="4"/>
+  <rect x="328" y="142" width="46" height="112" fill="none" stroke="#1a3a43" stroke-width="4"/>
+  <circle cx="380" cy="168" r="5" fill="#e4b75c"/>
+  <circle cx="452" cy="104" r="78" fill="url(#glow)"/>
+  <rect x="442" y="82" width="20" height="38" rx="3" fill="#ffe9b8" stroke="#2a2320" stroke-width="4"/>
+  <path d="M438 82L452 70L466 82Z" fill="#2a2320"/>
+  <rect x="440" y="140" width="24" height="12" rx="2" fill="#efe6d8"/>
+  <path d="M226 274H414L430 296H210Z" fill="#4a3d33"/>
+  <path d="M236 279H404L413 291H227Z" fill="#6b5746"/>
+  <path d="M146 228H200L192 288H154Z" fill="#b5653f"/>
+  <path d="M173 230C150 210 136 176 146 150C160 166 168 190 173 212C172 178 176 148 192 128C200 158 192 196 177 230Z" fill="#4f8a55"/>
+  <path d="M173 230C186 206 204 192 218 188C214 210 198 226 180 232Z" fill="#3d7146"/>
+  <rect x="456" y="236" width="76" height="52" fill="#c99a62"/>
+  <path d="M456 236H532L522 224H466Z" fill="#ddb27c"/>
+  <path d="M490 224H500L501 288H489Z" fill="#a87a45"/>
+</svg>

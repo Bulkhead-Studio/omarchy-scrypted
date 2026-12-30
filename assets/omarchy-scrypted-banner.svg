@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="scrypted-title scrypted-desc">
+  <title id="scrypted-title">Omarchy Scrypted</title>
+  <desc id="scrypted-desc">Omarchy Scrypted — Scrypted cameras in the Omarchy bar with multi-window floating Picture-in-Picture.</desc>
+  <defs>
+    <radialGradient id="surface" cx="28%" cy="32%" r="88%">
+      <stop offset="0%" stop-color="#171b24"/>
+      <stop offset="55%" stop-color="#0e1017"/>
+      <stop offset="100%" stop-color="#08090d"/>
+    </radialGradient>
+    <radialGradient id="aura" cx="80%" cy="50%" r="34%">
+      <stop offset="0%" stop-color="#4cc9f0" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#3f9972" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#4cc9f0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tileFill" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d2534"/>
+      <stop offset="100%" stop-color="#101520"/>
+    </linearGradient>
+    <linearGradient id="pipStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#4cc9f0"/>
+      <stop offset="100%" stop-color="#3f9972"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Unified 1280x320 Bulkhead Studio card frame (dark + light theme safe) -->
+  <rect x="0.5" y="0.5" width="1279" height="319" rx="18" fill="url(#surface)" stroke="#252a35" stroke-width="1"/>
+  <rect x="1" y="1" width="1278" height="318" rx="17.5" fill="url(#aura)"/>
+
+  <!-- Left: pure display wordmark + whisper subtitle -->
+  <g transform="translate(96 0)">
+    <text x="-3" y="166" fill="#f2ede4" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', sans-serif" font-size="76" font-weight="700" letter-spacing="-2.8">Omarchy Scrypted</text>
+    <text x="1" y="216" fill="#8b877f" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', sans-serif" font-size="22" font-weight="400" letter-spacing="0.1">Bar camera grid and multi-window mpv Picture-in-Picture.</text>
+  </g>
+
+  <!-- Right: geometric camera-grid + floating PiP mark -->
+  <g transform="translate(930 68)">
+    <!-- Outer frame (2x2 camera tray grid) -->
+    <rect x="0" y="0" width="212" height="142" rx="16" fill="#10141e" stroke="#f2ede4" stroke-opacity="0.24" stroke-width="2"/>
+    <rect x="14" y="14" width="86" height="52" rx="8" fill="url(#tileFill)" stroke="#4cc9f0" stroke-width="1.5"/>
+    <circle cx="26" cy="26" r="4" fill="#3f9972"/>
+    <rect x="112" y="14" width="86" height="52" rx="8" fill="url(#tileFill)" stroke="#f2ede4" stroke-opacity="0.14"/>
+    <circle cx="124" cy="26" r="4" fill="#3f9972"/>
+    <rect x="14" y="76" width="86" height="52" rx="8" fill="url(#tileFill)" stroke="#f2ede4" stroke-opacity="0.14"/>
+    <circle cx="26" cy="88" r="4" fill="#3f9972"/>
+    <rect x="112" y="76" width="86" height="52" rx="8" fill="url(#tileFill)" stroke="#f2ede4" stroke-opacity="0.14"/>
+    <circle cx="124" cy="88" r="4" fill="#8b877f"/>
+
+    <!-- Popped-out floating PiP window -->
+    <rect x="118" y="96" width="136" height="86" rx="12" fill="#121a28" stroke="url(#pipStroke)" stroke-width="3"/>
+    <circle cx="186" cy="139" r="22" fill="none" stroke="#f2ede4" stroke-width="4"/>
+    <circle cx="186" cy="139" r="8" fill="#4cc9f0"/>
+    <circle cx="236" cy="114" r="4.5" fill="#3f9972"/>
+  </g>
+</svg>

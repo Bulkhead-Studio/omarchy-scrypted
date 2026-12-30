@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <!-- Synthetic scene for the plugin preview; not a real location. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fa9d4"/><stop offset="1" stop-color="#cfe5ee"/></linearGradient>
+    <linearGradient id="lawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86b663"/><stop offset="1" stop-color="#4f8245"/></linearGradient>
+    <linearGradient id="deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bd8f63"/><stop offset="1" stop-color="#8e6641"/></linearGradient>
+  </defs>
+  <rect width="640" height="140" fill="url(#sky)"/>
+  <circle cx="330" cy="52" r="15" fill="#fff" fill-opacity="0.75"/><circle cx="352" cy="44" r="20" fill="#fff" fill-opacity="0.75"/><circle cx="376" cy="54" r="14" fill="#fff" fill-opacity="0.75"/>
+  <circle cx="40" cy="112" r="48" fill="#5b8a58"/><circle cx="118" cy="120" r="42" fill="#6a9a62"/><circle cx="430" cy="122" r="40" fill="#6a9a62"/><circle cx="606" cy="110" r="52" fill="#5b8a58"/>
+  <rect y="104" width="640" height="74" fill="#a9825b"/>
+  <path d="M20 104V178M60 104V178M100 104V178M140 104V178M180 104V178M220 104V178M260 104V178M300 104V178M340 104V178M380 104V178M420 104V178M460 104V178M500 104V178M540 104V178M580 104V178M620 104V178" stroke="#7d5c3d" stroke-width="3"/>
+  <path d="M0 116H640M0 166H640" stroke="#8d6947" stroke-width="5"/>
+  <rect y="176" width="640" height="184" fill="url(#lawn)"/>
+  <path d="M0 196H640V214H0ZM0 236H640V260H0Z" fill="#94c36f" fill-opacity="0.35"/>
+  <ellipse cx="500" cy="232" rx="84" ry="14" fill="#35602f" fill-opacity="0.55"/>
+  <rect x="490" y="112" width="20" height="120" fill="#6b4a33"/>
+  <circle cx="500" cy="80" r="56" fill="#4c8450"/><circle cx="458" cy="106" r="34" fill="#437748"/><circle cx="544" cy="104" r="36" fill="#5c9760"/>
+  <path d="M0 296H300L350 360H0Z" fill="url(#deck)"/>
+  <path d="M0 312H312M0 330H327M0 348H341" stroke="#6f4d2f" stroke-width="2"/>
+  <path d="M196 178V290" stroke="#e9e3d6" stroke-width="6"/>
+  <path d="M96 190C120 148 160 136 196 134C232 136 272 148 296 190Z" fill="#d9654f"/>
+  <path d="M160 190C166 158 180 140 196 134C212 140 226 158 232 190Z" fill="#f0e6d6"/>
+  <ellipse cx="196" cy="256" rx="62" ry="13" fill="#e9e3d6"/>
+  <path d="M154 264L146 304M238 264L246 304" stroke="#cfc6b5" stroke-width="6"/>
+  <path d="M88 236V304M88 270H122V304" stroke="#37474f" stroke-width="7" fill="none"/>
+  <path d="M304 236V304M304 270H270V304" stroke="#37474f" stroke-width="7" fill="none"/>
+  <circle cx="404" cy="268" r="13" fill="#e8833a"/><path d="M391 268H417M404 255V281" stroke="#a9551c" stroke-width="2"/>
+</svg>

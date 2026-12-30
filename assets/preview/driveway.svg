@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <!-- Synthetic scene for the plugin preview; not a real location. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f5f8c"/><stop offset="0.7" stop-color="#e2a27c"/><stop offset="1" stop-color="#f2c795"/></linearGradient>
+    <linearGradient id="lawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#53754b"/><stop offset="1" stop-color="#2f4a31"/></linearGradient>
+    <linearGradient id="drive" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8b8d94"/><stop offset="1" stop-color="#5d6068"/></linearGradient>
+    <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d8dde5"/><stop offset="1" stop-color="#98a2b1"/></linearGradient>
+  </defs>
+  <rect width="640" height="150" fill="url(#sky)"/>
+  <path d="M0 128L60 104L128 122L200 92L282 120L360 98L450 122L540 96L640 124V160H0Z" fill="#46586a"/>
+  <rect y="140" width="640" height="220" fill="url(#lawn)"/>
+  <rect y="146" width="640" height="24" fill="#4b4e56"/>
+  <path d="M0 158H640" stroke="#d8c17a" stroke-width="2" stroke-dasharray="22 16"/>
+  <path d="M250 170H390L560 360H80Z" fill="url(#drive)"/>
+  <path d="M228 222H412M186 278H454" stroke="#4e5159" stroke-width="2"/>
+  <path d="M320 170V360" stroke="#4e5159" stroke-width="2"/>
+  <rect x="74" y="96" width="12" height="96" fill="#4b382c"/>
+  <circle cx="80" cy="82" r="44" fill="#4a7350"/><circle cx="50" cy="104" r="28" fill="#3e6446"/><circle cx="112" cy="102" r="29" fill="#588560"/>
+  <rect x="556" y="104" width="10" height="82" fill="#4b382c"/>
+  <circle cx="561" cy="90" r="36" fill="#446b4a"/><circle cx="586" cy="108" r="24" fill="#537d59"/>
+  <ellipse cx="322" cy="296" rx="112" ry="14" fill="#2e3036" fill-opacity="0.55"/>
+  <path d="M258 206C264 188 274 182 288 181H356C370 182 380 188 386 206L396 232H248Z" fill="#7f8a9b"/>
+  <path d="M266 208C270 194 278 190 290 189H354C366 190 374 194 378 208L384 228H260Z" fill="#26323f"/>
+  <path d="M276 226L290 190H312L296 226Z" fill="#4a5d70"/>
+  <path d="M232 238C236 230 244 228 254 228H390C400 228 408 230 412 238L418 282H226Z" fill="url(#paint)"/>
+  <rect x="238" y="244" width="38" height="14" rx="5" fill="#fff3c9"/><rect x="368" y="244" width="38" height="14" rx="5" fill="#fff3c9"/>
+  <rect x="286" y="246" width="72" height="14" rx="3" fill="#3a424e"/>
+  <rect x="222" y="270" width="200" height="14" rx="5" fill="#69727f"/>
+  <rect x="236" y="282" width="32" height="18" rx="5" fill="#1d2026"/><rect x="376" y="282" width="32" height="18" rx="5" fill="#1d2026"/>
+  <circle cx="470" cy="236" r="15" fill="#3d6243"/><circle cx="492" cy="252" r="17" fill="#4d7752"/><circle cx="162" cy="246" r="17" fill="#4d7752"/><circle cx="140" cy="262" r="15" fill="#3d6243"/>
+</svg>
