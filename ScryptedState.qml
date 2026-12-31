@@ -31,13 +31,25 @@ QtObject {
   property string pipCorner: "bottom-right"
   property bool openWithAudio: false
 
+  // Temporary panel choices are never saved with the preferences.
+  property bool editingConnection: false
+  property bool hiddenExpanded: false
+  readonly property bool showConnectionForm: !configured || editingConnection
+
+  function resetSettingsView() {
+    editingConnection = false
+    hiddenExpanded = false
+  }
+
   property var rawCameras: []
   property var pips: []
   property int snapshotEpoch: 0
 
-  readonly property var visibleCameras: Model.orderCameras(rawCameras, hiddenCameras, pinnedCameras, false)
-  readonly property var allCameras: Model.orderCameras(rawCameras, hiddenCameras, pinnedCameras, true)
-  readonly property int hiddenCount: Math.max(0, allCameras.length - visibleCameras.length)
+  readonly property var allCameras: Model.orderCameras(rawCameras, hiddenCameras, pinnedCameras)
+  readonly property var visibleCameras: allCameras.filter(cam => !cam.hidden)
+  readonly property int hiddenCount: allCameras.length - visibleCameras.length
+  readonly property var hiddenCameraRows: hiddenExpanded ? allCameras.filter(cam => cam.hidden) : []
+  onHiddenCountChanged: if (hiddenCount === 0) hiddenExpanded = false
   readonly property int onlineCount: {
     var n = 0
     for (var i = 0; i < visibleCameras.length; i++) {
@@ -210,7 +222,10 @@ QtObject {
       initialized = true
       statusCode = "ok"
       if (data.config) applyConfig(data.config)
-      if (data.configured !== undefined) configured = !!data.configured
+      if (data.configured !== undefined) {
+        configured = !!data.configured
+        editingConnection = false
+      }
       if (data.hasPassword !== undefined) hasPassword = !!data.hasPassword
       if (data.mpvAvailable !== undefined) mpvAvailable = !!data.mpvAvailable
       if (data.secretToolAvailable !== undefined) secretToolAvailable = !!data.secretToolAvailable
@@ -222,6 +237,11 @@ QtObject {
     } else {
       initialized = true
       statusCode = String(data.status || "error")
+      if (statusCode === "authRequired") {
+        configured = false
+        hasPassword = false
+        resetSettingsView()
+      }
     }
 
     if (_pendingAction) {

@@ -50,7 +50,7 @@ function indexOfId(list, id) {
   return -1
 }
 
-function orderCameras(cameras, hiddenIds, pinnedIds, includeHidden) {
+function orderCameras(cameras, hiddenIds, pinnedIds) {
   if (!cameras || !cameras.length) return []
   var hidden = hiddenIds || []
   var pinned = pinnedIds || []
@@ -59,7 +59,6 @@ function orderCameras(cameras, hiddenIds, pinnedIds, includeHidden) {
     var cam = cameras[i]
     if (!cam || !cam.id) continue
     var isHidden = indexOfId(hidden, cam.id) >= 0
-    if (isHidden && !includeHidden) continue
     var pinIndex = indexOfId(pinned, cam.id)
     result.push({
       id: String(cam.id),

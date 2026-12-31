@@ -228,16 +228,17 @@ Panel {
   }
 
   onOpenedChanged: {
+    if (!opened) {
+      scrypted.resetSettingsView()
+      return
+    }
     if (root.previewMode) return
-    if (opened) {
-      scrypted.statusCode = "ok"
-      scrypted.refreshPips(false)
-      if (scrypted.configured) {
-        scrypted.discover(60)
-      } else {
-        scrypted.loadStatus()
-      }
-      if (panel.loadedContent) panel.loadedContent.syncFormFromState()
+    scrypted.statusCode = "ok"
+    scrypted.refreshPips(false)
+    if (scrypted.configured) {
+      scrypted.discover(60)
+    } else {
+      scrypted.loadStatus()
     }
   }
 
@@ -294,20 +295,15 @@ Panel {
       readonly property var focusedPip: focusedCam ? scrypted.pipFor(focusedCam.id) : null
       readonly property int cardRadius: Math.max(Style.space(6), Math.min(Style.cornerRadius, Style.space(12)))
 
-      function syncFormFromState() {
-        primaryField.text = scrypted.primaryUrl
-        fallbackField.text = scrypted.fallbackUrl
-        usernameField.text = scrypted.username
-        passwordField.text = ""
-        passwordField.revealed = false
-        selfSignedToggle.checked = scrypted.allowSelfSigned
+      onActiveViewChanged: {
+        if (activeView !== "settings") scrypted.resetSettingsView()
+        scroll.contentY = 0
       }
-
-      Component.onCompleted: syncFormFromState()
 
       Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape) {
-          if (activeView === "focus") root.view = "grid"
+          if (scrypted.editingConnection) scrypted.editingConnection = false
+          else if (activeView === "focus") root.view = "grid"
           else if (activeView === "settings" && scrypted.configured) root.view = "grid"
           else root.close()
           event.accepted = true
@@ -366,6 +362,30 @@ Panel {
         width: Style.space(32)
         height: Style.space(32)
         Accessible.name: Model.sanitizeTooltip(tooltipText || text)
+      }
+
+      component SettingsButton: Button {
+        required property string chevron
+        width: parent.width
+        focusable: true
+        leftAlign: true
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        PlainText {
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(8)
+          anchors.verticalCenter: parent.verticalCenter
+          font.pixelSize: Style.font.icon
+          text: parent.chevron
+        }
+      }
+
+      component PipMenu: Dropdown {
+        width: (parent.width - parent.spacing) / 2
+        rowHeight: Style.space(32)
+        // KeyboardPanel retains its content across opens, including popups.
+        enabled: root.opened && visible
+        onEnabledChanged: if (!enabled) close()
       }
 
       Flickable {
@@ -471,17 +491,11 @@ Panel {
               }
 
               IconAction {
+                visible: scrypted.configured
                 iconText: "󰒓"
                 selected: bodyRoot.activeView === "settings"
                 tooltipText: Model.sanitizeTooltip(strings.t("settings"))
-                onClicked: {
-                  if (bodyRoot.activeView === "settings" && scrypted.configured) {
-                    root.view = "grid"
-                  } else {
-                    bodyRoot.syncFormFromState()
-                    root.view = "settings"
-                  }
-                }
+                onClicked: root.view = selected ? "grid" : "settings"
               }
             }
           }
@@ -774,8 +788,8 @@ Panel {
               focusable: true
               text: strings.tn("hiddenNote", scrypted.hiddenCount).arg(Commons.I18n.formatNumber(scrypted.hiddenCount))
               onClicked: {
-                bodyRoot.syncFormFromState()
                 root.view = "settings"
+                scrypted.hiddenExpanded = true
               }
             }
           }
@@ -947,210 +961,221 @@ Panel {
           // VIEW 3: SETTINGS & SETUP
           // =================================================================
           Column {
-            visible: bodyRoot.activeView === "settings"
+            visible: bodyRoot.activeView === "settings" && !scrypted.showConnectionForm
             width: parent.width
-            spacing: Style.space(10)
+            spacing: bodyRoot.gap
 
-            // --- PiP & Refresh preferences (when configured) ---
-            Column {
-              visible: scrypted.configured
+            PlainText {
+              text: strings.t("sectionPip")
+              font.bold: true
+              font.pixelSize: Style.font.bodySmall
+              opacity: 0.8
+            }
+
+            Row {
               width: parent.width
-              spacing: Style.space(8)
+              spacing: bodyRoot.gap
 
-              PlainText {
-                text: strings.t("sectionPip")
-                font.bold: true
-                font.pixelSize: Style.font.bodySmall
-                opacity: 0.8
+              PipMenu {
+                label: strings.t("pipSize")
+                Binding on value { value: scrypted.pipSize }
+                options: [
+                  { value: "small", label: strings.t("sizeSmall") },
+                  { value: "medium", label: strings.t("sizeMedium") },
+                  { value: "large", label: strings.t("sizeLarge") }
+                ]
+                onChanged: size => scrypted.savePreferences({ pipSize: size }, true)
               }
 
-              // Size selector
+              PipMenu {
+                label: strings.t("pipCorner")
+                Binding on value { value: scrypted.pipCorner }
+                options: [
+                  { value: "top-left", label: strings.t("cornerTopLeft") },
+                  { value: "top-right", label: strings.t("cornerTopRight") },
+                  { value: "bottom-left", label: strings.t("cornerBottomLeft") },
+                  { value: "bottom-right", label: strings.t("cornerBottomRight") }
+                ]
+                onChanged: corner => scrypted.savePreferences({ pipCorner: corner }, true)
+              }
+            }
+
+            // Start muted toggle
+            Item {
+              width: parent.width
+              height: Style.space(28)
+
+              PlainText {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: Style.font.bodySmall
+                text: strings.t("openWithAudio")
+              }
+
+              ToggleSwitch {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                checked: scrypted.openWithAudio
+                onToggled: scrypted.savePreferences({ openWithAudio: !scrypted.openWithAudio }, false)
+              }
+            }
+
+            // Panel still refresh cadence
+            Column {
+              width: parent.width
+              spacing: Style.space(4)
+
+              PlainText {
+                font.pixelSize: Style.font.bodySmall
+                text: strings.t("refreshInterval")
+              }
+
               Row {
                 width: parent.width
                 spacing: Style.space(6)
                 Repeater {
-                  model: [
-                    { id: "small", key: "sizeSmall" },
-                    { id: "medium", key: "sizeMedium" },
-                    { id: "large", key: "sizeLarge" }
-                  ]
+                  model: [0, 2, 3, 5, 10]
                   delegate: Button {
-                    required property var modelData
+                    required property int modelData
                     focusable: true
                     bordered: true
-                    width: (parent.width - 2 * Style.space(6)) / 3
-                    height: Style.space(30)
-                    selected: scrypted.pipSize === modelData.id
-                    text: strings.t(modelData.key)
-                    onClicked: scrypted.savePreferences({ pipSize: modelData.id }, true)
+                    width: (parent.width - 4 * Style.space(6)) / 5
+                    height: Style.space(28)
+                    selected: scrypted.refreshSeconds === modelData
+                    text: modelData === 0
+                      ? strings.t("refreshOff")
+                      : strings.t("refreshSeconds").arg(Commons.I18n.formatNumber(modelData))
+                    onClicked: scrypted.savePreferences({ refreshSeconds: modelData }, false)
                   }
                 }
               }
-
-              // Corner selector
-              Grid {
-                width: parent.width
-                columns: 2
-                columnSpacing: Style.space(6)
-                rowSpacing: Style.space(6)
-                Repeater {
-                  model: [
-                    { id: "top-left", key: "cornerTopLeft" },
-                    { id: "top-right", key: "cornerTopRight" },
-                    { id: "bottom-left", key: "cornerBottomLeft" },
-                    { id: "bottom-right", key: "cornerBottomRight" }
-                  ]
-                  delegate: Button {
-                    required property var modelData
-                    focusable: true
-                    bordered: true
-                    width: Math.floor((parent.width - Style.space(6)) / 2)
-                    height: Style.space(30)
-                    selected: scrypted.pipCorner === modelData.id
-                    text: strings.t(modelData.key)
-                    onClicked: scrypted.savePreferences({ pipCorner: modelData.id }, true)
-                  }
-                }
-              }
-
-              // Start muted toggle
-              Item {
-                width: parent.width
-                height: Style.space(28)
-
-                PlainText {
-                  anchors.left: parent.left
-                  anchors.verticalCenter: parent.verticalCenter
-                  font.pixelSize: Style.font.bodySmall
-                  text: strings.t("openWithAudio")
-                }
-
-                ToggleSwitch {
-                  anchors.right: parent.right
-                  anchors.verticalCenter: parent.verticalCenter
-                  checked: scrypted.openWithAudio
-                  onToggled: scrypted.savePreferences({ openWithAudio: !scrypted.openWithAudio }, false)
-                }
-              }
-
-              // Panel still refresh cadence
-              Column {
-                width: parent.width
-                spacing: Style.space(4)
-
-                PlainText {
-                  font.pixelSize: Style.font.bodySmall
-                  text: strings.t("refreshInterval")
-                }
-
-                Row {
-                  width: parent.width
-                  spacing: Style.space(6)
-                  Repeater {
-                    model: [0, 2, 3, 5, 10]
-                    delegate: Button {
-                      required property int modelData
-                      focusable: true
-                      bordered: true
-                      width: (parent.width - 4 * Style.space(6)) / 5
-                      height: Style.space(28)
-                      selected: scrypted.refreshSeconds === modelData
-                      text: modelData === 0
-                        ? strings.t("refreshOff")
-                        : strings.t("refreshSeconds").arg(Commons.I18n.formatNumber(modelData))
-                      onClicked: scrypted.savePreferences({ refreshSeconds: modelData }, false)
-                    }
-                  }
-                }
-
-                PlainText {
-                  width: parent.width
-                  wrapMode: Text.Wrap
-                  font.pixelSize: Style.font.caption
-                  opacity: 0.68
-                  text: strings.t("refreshNote")
-                }
-              }
-
-              PanelSeparator {}
-
-              // --- Camera visibility & pin management ---
-              PlainText {
-                visible: scrypted.allCameras.length > 0
-                text: strings.t("sectionCameras")
-                font.bold: true
-                font.pixelSize: Style.font.bodySmall
-                opacity: 0.8
-              }
-
-              Column {
-                visible: scrypted.allCameras.length > 0
-                width: parent.width
-                spacing: Style.space(4)
-
-                Repeater {
-                  model: scrypted.allCameras
-                  delegate: Row {
-                    required property var modelData
-                    width: parent.width
-                    spacing: Style.space(6)
-
-                    Rectangle {
-                      width: Style.space(7)
-                      height: Style.space(7)
-                      radius: width / 2
-                      anchors.verticalCenter: parent.verticalCenter
-                      color: modelData.online ? "#5cc99b" : "#e06c75"
-                    }
-
-                    PlainText {
-                      anchors.verticalCenter: parent.verticalCenter
-                      width: parent.width - Style.space(86)
-                      elide: Text.ElideRight
-                      font.pixelSize: Style.font.bodySmall
-                      opacity: modelData.hidden ? 0.45 : 1.0
-                      text: modelData.resolution
-                        ? (modelData.name + " · " + modelData.resolution)
-                        : modelData.name
-                    }
-
-                    IconAction {
-                      width: Style.space(28)
-                      height: Style.space(28)
-                      iconText: modelData.pinned ? "󰐃" : "󰐄"
-                      selected: modelData.pinned
-                      tooltipText: Model.sanitizeTooltip(
-                        strings.t(modelData.pinned ? "unpinCamera" : "pinCamera")
-                      )
-                      onClicked: scrypted.togglePinned(modelData.id)
-                    }
-
-                    IconAction {
-                      width: Style.space(28)
-                      height: Style.space(28)
-                      iconText: modelData.hidden ? "󰈉" : "󰈈"
-                      tooltipText: Model.sanitizeTooltip(
-                        strings.t(modelData.hidden ? "showCamera" : "hideCamera")
-                      )
-                      onClicked: scrypted.toggleHidden(modelData.id)
-                    }
-                  }
-                }
-              }
-
-              PanelSeparator {}
             }
 
-            // --- Server Connection Form ---
-            Column {
-              width: parent.width
-              spacing: Style.space(8)
+            PanelSeparator {}
 
-              PlainText {
-                text: strings.t(scrypted.configured ? "sectionServer" : "setupTitle")
-                font.bold: true
-                font.pixelSize: scrypted.configured ? Style.font.bodySmall : Style.font.subtitle
-                opacity: scrypted.configured ? 0.8 : 1.0
+            // --- Camera visibility & pin management ---
+            PlainText {
+              visible: scrypted.allCameras.length > 0
+              text: strings.t("sectionCameras")
+              font.bold: true
+              font.pixelSize: Style.font.bodySmall
+              opacity: 0.8
+            }
+
+            Column {
+              visible: scrypted.allCameras.length > 0
+              width: parent.width
+              spacing: Style.space(4)
+
+              Component {
+                id: cameraRow
+                Row {
+                  required property var modelData
+                  width: parent.width
+                  spacing: Style.space(6)
+
+                  Rectangle {
+                    width: Style.space(7)
+                    height: Style.space(7)
+                    radius: width / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: modelData.online ? "#5cc99b" : "#e06c75"
+                  }
+
+                  PlainText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - Style.space(86)
+                    elide: Text.ElideRight
+                    font.pixelSize: Style.font.bodySmall
+                    opacity: modelData.hidden ? 0.45 : 1.0
+                    text: modelData.resolution
+                      ? (modelData.name + " · " + modelData.resolution)
+                      : modelData.name
+                  }
+
+                  IconAction {
+                    width: Style.space(28)
+                    height: Style.space(28)
+                    iconText: modelData.pinned ? "󰐃" : "󰐄"
+                    selected: modelData.pinned
+                    tooltipText: Model.sanitizeTooltip(
+                      strings.t(modelData.pinned ? "unpinCamera" : "pinCamera")
+                    )
+                    onClicked: scrypted.togglePinned(modelData.id)
+                  }
+
+                  IconAction {
+                    width: Style.space(28)
+                    height: Style.space(28)
+                    iconText: modelData.hidden ? "󰈉" : "󰈈"
+                    tooltipText: Model.sanitizeTooltip(
+                      strings.t(modelData.hidden ? "showCamera" : "hideCamera")
+                    )
+                    onClicked: scrypted.toggleHidden(modelData.id)
+                  }
+                }
+              }
+
+              Repeater {
+                model: scrypted.visibleCameras
+                delegate: cameraRow
+              }
+
+              SettingsButton {
+                visible: scrypted.hiddenCount > 0
+                height: Style.space(28)
+                fontSize: Style.font.bodySmall
+                foreground: Qt.alpha(Commons.Color.popups.text, 0.8)
+                text: strings.tn("hiddenCameras", scrypted.hiddenCount).arg(Commons.I18n.formatNumber(scrypted.hiddenCount))
+                chevron: scrypted.hiddenExpanded ? "󰅃" : "󰅀"
+                Accessible.expandable: true
+                Accessible.expanded: scrypted.hiddenExpanded
+                onClicked: scrypted.hiddenExpanded = !scrypted.hiddenExpanded
+              }
+
+              Repeater {
+                model: scrypted.hiddenCameraRows
+                delegate: cameraRow
+              }
+            }
+
+            PanelSeparator { visible: scrypted.allCameras.length > 0 }
+
+            SettingsButton {
+              height: Style.space(34)
+              bordered: true
+              iconText: "󰒋"
+              text: strings.t("sectionServer")
+              chevron: Commons.I18n.rightToLeft ? "󰅁" : "󰅂"
+              onClicked: scrypted.editingConnection = true
+            }
+          }
+
+          // Destroy drafts (including a revealed password) when leaving the form.
+          Loader {
+            active: root.opened && bodyRoot.activeView === "settings" && scrypted.showConnectionForm
+            onActiveChanged: scroll.contentY = 0
+            visible: active
+            width: parent.width
+            sourceComponent: Column {
+              spacing: bodyRoot.gap
+
+              Row {
+                spacing: bodyRoot.gap
+
+                IconAction {
+                  visible: scrypted.configured
+                  iconText: Commons.I18n.rightToLeft ? "󰁔" : "󰁍"
+                  tooltipText: Model.sanitizeTooltip(strings.t("backToSettings"))
+                  onClicked: scrypted.editingConnection = false
+                }
+
+                PlainText {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: strings.t(scrypted.configured ? "sectionServer" : "setupTitle")
+                  font.bold: true
+                  font.pixelSize: Style.font.subtitle
+                }
               }
 
               PlainText {
@@ -1168,6 +1193,7 @@ Panel {
                 PlainText { font.pixelSize: Style.font.caption; opacity: 0.8; text: strings.t("primaryUrl") }
                 TextField {
                   id: primaryField
+                  text: scrypted.primaryUrl
                   width: parent.width
                   placeholderText: strings.t("primaryUrlPlaceholder")
                   maximumLength: 256
@@ -1180,6 +1206,7 @@ Panel {
                 PlainText { font.pixelSize: Style.font.caption; opacity: 0.8; text: strings.t("fallbackUrl") }
                 TextField {
                   id: fallbackField
+                  text: scrypted.fallbackUrl
                   width: parent.width
                   placeholderText: strings.t("fallbackUrlPlaceholder")
                   maximumLength: 256
@@ -1192,6 +1219,7 @@ Panel {
                 PlainText { font.pixelSize: Style.font.caption; opacity: 0.8; text: strings.t("username") }
                 TextField {
                   id: usernameField
+                  text: scrypted.username
                   width: parent.width
                   maximumLength: 64
                 }
@@ -1208,6 +1236,8 @@ Panel {
                     id: passwordField
                     width: parent.width - revealBtn.width - Style.space(6)
                     password: true
+                    // Reading font.pixelSize in the kit's spacing binding loops on the first keystroke.
+                    font.letterSpacing: !revealed && text.length ? Math.round(Style.font.body * 0.25) : 0
                     placeholderText: scrypted.hasPassword ? strings.t("passwordSaved") : ""
                     maximumLength: 256
                     onAccepted: if (connectBtn.enabled) connectBtn.clicked()
@@ -1283,17 +1313,18 @@ Panel {
                   }
                 }
 
-                IconAction {
+                Button {
                   id: signOutBtn
                   visible: scrypted.configured
                   height: Style.space(34)
-                  width: Style.space(36)
+                  width: Math.max(Style.space(90), implicitWidth)
                   bordered: true
-                  iconText: "󰍃"
-                  tooltipText: Model.sanitizeTooltip(strings.t("signOut"))
+                  focusable: true
+                  text: strings.t("signOut")
                   onClicked: {
                     scrypted.signOut()
                     passwordField.text = ""
+                    passwordField.revealed = false
                   }
                 }
               }

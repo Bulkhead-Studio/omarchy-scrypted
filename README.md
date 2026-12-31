@@ -25,7 +25,9 @@ Click the CCTV icon to open a live thumbnail grid of your Scrypted cameras. Clic
 | Float multi-PiP | Click the PiP icon on one or more cameras (or press `P` in focus view). Windows float, pin across workspaces, start muted, and stack automatically without overlapping. |
 | Toggle PiP audio | Click the speaker icon on any active camera tile or in focus view (or press `M`). |
 | Save a snapshot | Click the camera icon in focus view to save a high-resolution JPEG to `~/Pictures/Scrypted`, and copy it to the clipboard when `wl-copy` is available. |
-| Hide unused cameras | Open **Settings** to pin favorites first, hide inactive cameras, or switch PiP size (`Small`, `Medium`, `Large`) and corner. |
+| Manage cameras | Open **Settings** to pin favorites or hide cameras. Expand the hidden camera count to show them again. |
+| Adjust PiP | Choose **Window size** and **Corner** in **Settings**. Open PiP windows move and resize immediately. |
+| Change the connection | Open **Settings → Server connection**. The sign-in form opens automatically if no login is saved. |
 
 ## Install
 
@@ -62,7 +64,7 @@ Omarchy shows the incoming changes and asks before applying them.
 
 ## Remove
 
-1. Open **Settings** in the panel and click **Sign out**. This closes open PiP windows, deletes the saved password from your keyring, and clears cached stream data.
+1. Open **Settings → Server connection** and click **Sign out**. This closes open PiP windows, deletes the saved password from your keyring, and clears cached stream data.
 2. Remove the plugin:
 
    ```sh

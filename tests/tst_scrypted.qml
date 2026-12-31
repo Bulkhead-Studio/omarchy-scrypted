@@ -54,14 +54,16 @@ TestCase {
       { id: "3", name: "Backyard", online: true, resolution: "2560x1440 @ 1500 Kb/s" },
       { id: "4", name: "Front Door", online: true, resolution: "2304x1296 @ 600 Kb/s" }
     ]
-    var visible = Model.orderCameras(raw, ["2"], ["4"], false)
+    st.applyConfig({ hiddenCameras: ["2"], pinnedCameras: ["4"] })
+    st.rawCameras = raw
+    var visible = st.visibleCameras
     compare(visible.length, 3)
     compare(visible[0].id, "4")
     compare(visible[0].resolution, "2304\u00d71296")
     compare(visible[1].id, "3")
     compare(visible[2].id, "1")
 
-    var all = Model.orderCameras(raw, ["2"], ["4"], true)
+    var all = st.allCameras
     compare(all.length, 4)
     compare(all[2].name.indexOf("<"), -1)
 
@@ -69,6 +71,54 @@ TestCase {
     compare(Model.matchCamera(all, "3").id, "3")
     compare(Model.matchCamera(all, "yard").id, "3")
     compare(Model.matchCamera(all, "missing"), null)
+  }
+
+  function test_hidden_cameras_expand_restore_and_collapse() {
+    st.loadPreviewMock()
+    st.applyConfig({ hiddenCameras: ["11", "12", "unknown"] })
+    compare(st.hiddenCount, 2)
+    compare(st.hiddenCameraRows.length, 0)
+    compare(st.visibleCameras.map(cam => cam.id), ["10", "13"])
+    st.hiddenExpanded = true
+    compare(st.hiddenCameraRows.map(cam => cam.id), ["11", "12"])
+    st.toggleHidden("11")
+    compare(st.visibleCameras.map(cam => cam.id), ["10", "11", "13"])
+    compare(st.hiddenCameraRows.map(cam => cam.id), ["12"])
+    st.toggleHidden("12")
+    compare(st.hiddenCount, 0)
+    verify(!st.hiddenExpanded)
+    st.applyConfig({ hiddenCameras: ["10", "11", "12", "13"] })
+    compare(st.visibleCameras.length, 0)
+    st.hiddenExpanded = true
+    compare(st.hiddenCameraRows.length, 4)
+    st.resetSettingsView()
+    compare(st.hiddenCameraRows.length, 0)
+    compare(st.hiddenCount, 4)
+  }
+
+  function test_connection_form_setup_edit_and_signout() {
+    st.finishScrypted({ status: "ok", configured: false, hasPassword: false })
+    verify(st.showConnectionForm)
+    var connected = { status: "ok", configured: true, hasPassword: true }
+    st.finishScrypted(connected)
+    verify(!st.showConnectionForm)
+    st.editingConnection = true
+    verify(st.showConnectionForm)
+    st.finishScrypted({ status: "authFailed" })
+    verify(st.showConnectionForm)
+    st.finishScrypted(connected)
+    verify(!st.showConnectionForm)
+    st.editingConnection = true
+    st.resetSettingsView()
+    verify(!st.showConnectionForm)
+    st.editingConnection = true
+    st.finishScrypted({ status: "ok", configured: false, hasPassword: false })
+    verify(st.showConnectionForm)
+    verify(!st.editingConnection)
+    st.finishScrypted(connected)
+    st.finishScrypted({ status: "authRequired" })
+    verify(st.showConnectionForm)
+    verify(!st.hasPassword)
   }
 
   function test_state_multi_pip_muted_by_default_and_serialization() {
