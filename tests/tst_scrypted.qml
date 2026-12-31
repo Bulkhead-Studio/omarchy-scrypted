@@ -1,13 +1,15 @@
 // Qt Quick Test for Model.js and ScryptedState.qml (runs headless without Scrypted or mpv).
 import QtQuick
 import QtTest
-import ".."
-import "../Model.js" as Model
+import "../qml"
+import "../qml/Model.js" as Model
 
 TestCase {
   name: "Scrypted"
 
   Component { id: stateComp; ScryptedState {} }
+  Component { id: panelComp; PanelState {} }
+  property var panel
   property var st
   property var scryptedJobs
   property var snapshotJobs
@@ -18,6 +20,7 @@ TestCase {
     snapshotJobs = []
     pipJobs = []
     st = createTemporaryObject(stateComp, this)
+    panel = createTemporaryObject(panelComp, this, {ctrl:st})
     st.scryptedRequest.connect(function(job) { scryptedJobs = scryptedJobs.concat([job]) })
     st.snapshotRequest.connect(function(job) { snapshotJobs = snapshotJobs.concat([job]) })
     st.pipRequest.connect(function(job) { pipJobs = pipJobs.concat([job]) })
@@ -77,47 +80,49 @@ TestCase {
     st.loadPreviewMock()
     st.applyConfig({ hiddenCameras: ["11", "12", "unknown"] })
     compare(st.hiddenCount, 2)
-    compare(st.hiddenCameraRows.length, 0)
+    compare(panel.hiddenCameraRows.length, 0)
     compare(st.visibleCameras.map(cam => cam.id), ["10", "13"])
-    st.hiddenExpanded = true
-    compare(st.hiddenCameraRows.map(cam => cam.id), ["11", "12"])
+    panel.hiddenExpanded = true
+    compare(panel.hiddenCameraRows.map(cam => cam.id), ["11", "12"])
     st.toggleHidden("11")
     compare(st.visibleCameras.map(cam => cam.id), ["10", "11", "13"])
-    compare(st.hiddenCameraRows.map(cam => cam.id), ["12"])
+    compare(panel.hiddenCameraRows.map(cam => cam.id), ["12"])
     st.toggleHidden("12")
     compare(st.hiddenCount, 0)
-    verify(!st.hiddenExpanded)
+    verify(!panel.hiddenExpanded)
     st.applyConfig({ hiddenCameras: ["10", "11", "12", "13"] })
     compare(st.visibleCameras.length, 0)
-    st.hiddenExpanded = true
-    compare(st.hiddenCameraRows.length, 4)
-    st.resetSettingsView()
-    compare(st.hiddenCameraRows.length, 0)
+    panel.hiddenExpanded = true
+    compare(panel.hiddenCameraRows.length, 4)
+    panel.resetSettingsView()
+    compare(panel.hiddenCameraRows.length, 0)
     compare(st.hiddenCount, 4)
   }
 
   function test_connection_form_setup_edit_and_signout() {
     st.finishScrypted({ status: "ok", configured: false, hasPassword: false })
-    verify(st.showConnectionForm)
+    verify(panel.showConnectionForm)
     var connected = { status: "ok", configured: true, hasPassword: true }
     st.finishScrypted(connected)
-    verify(!st.showConnectionForm)
-    st.editingConnection = true
-    verify(st.showConnectionForm)
+    verify(!panel.showConnectionForm)
+    panel.editingConnection = true
+    verify(panel.showConnectionForm)
+    const second = createTemporaryObject(panelComp, this, {ctrl:st})
+    verify(!second.showConnectionForm)
     st.finishScrypted({ status: "authFailed" })
-    verify(st.showConnectionForm)
+    verify(panel.showConnectionForm)
     st.finishScrypted(connected)
-    verify(!st.showConnectionForm)
-    st.editingConnection = true
-    st.resetSettingsView()
-    verify(!st.showConnectionForm)
-    st.editingConnection = true
+    verify(!panel.showConnectionForm)
+    panel.editingConnection = true
+    panel.resetSettingsView()
+    verify(!panel.showConnectionForm)
+    panel.editingConnection = true
     st.finishScrypted({ status: "ok", configured: false, hasPassword: false })
-    verify(st.showConnectionForm)
-    verify(!st.editingConnection)
+    verify(panel.showConnectionForm)
+    verify(!panel.editingConnection)
     st.finishScrypted(connected)
     st.finishScrypted({ status: "authRequired" })
-    verify(st.showConnectionForm)
+    verify(panel.showConnectionForm)
     verify(!st.hasPassword)
   }
 
@@ -200,6 +205,73 @@ TestCase {
     compare(st.visibleCameras[0].id, "102")
     compare(st.visibleCameras[1].id, "101")
     compare(st.visibleCameras[1].snapshotTs, 123456)
+  }
+
+  function test_camera_feed_only_visible_display_fields_and_exact_ids() {
+    st.finishScrypted({status:"ok", configured:true,
+      config:{username:"private-user", hiddenCameras:["2"], pinnedCameras:["3"]},
+      cameras:[
+        {id:"1", name:"Door", online:true, snapshotPath:"/private", snapshotTs:5},
+        {id:"2", name:"Private", online:true},
+        {id:"3", name:"Door", room:"Hall", online:true},
+        {id:"4", name:"Yard", online:false, snapshotPath:"/private", snapshotTs:9}
+      ]})
+    const feed = st.cameraFeed()
+    compare(feed.version, 1)
+    compare(feed.cameras.map(c => c.id), ["3","1","4"])
+    compare(feed.cameras[0].room, "Hall")
+    verify(feed.cameras[0].pinned)
+    compare(feed.cameras[1].snapshotTs, 5)
+    compare(feed.cameras[2].snapshotTs, 0)
+    verify(!JSON.stringify(feed).toLowerCase().includes("private"))
+    compare(scryptedJobs.length + snapshotJobs.length + pipJobs.length, 0)
+    verify(!st.openVisiblePip("Door"))
+    verify(!st.openVisiblePip("2"))
+    verify(!st.openVisiblePip("4"))
+    verify(st.openVisiblePip("1"))
+    compare(pipJobs[0], {action:"open", args:["1"]})
+    st.finishPip({status:"ok", pips:[{id:"1", pid:321, muted:true}]})
+    verify(st.openVisiblePip("1"))
+    compare(pipJobs.length, 1)
+    compare(st.cameraFeed().cameras[1].playback, "muted")
+    st.finishPip({status:"ok", pips:[{id:"1", pid:321, paused:true}]})
+    st.finishPip({status:"ok", pips:[{id:"1", pid:321, paused:false}]}, true)
+    compare(st.cameraFeed().cameras[1].playback, "paused")
+    st.finishPip({status:"ok", pips:[{id:"1", pid:321, muted:false}]})
+    compare(st.cameraFeed().cameras[1].playback, "playing")
+    st.finishPip({status:"ok", pips:[]}, true)
+    compare(st.cameraFeed().cameras[1].playback, "")
+    st.hiddenCameras = ["1","2","3","4"]
+    verify(st.cameraFeed().allHidden)
+    compare(st.cameraFeed().cameras.length, 0)
+    st.hiddenCameras = []
+    st.finishScrypted({status:"authRequired"})
+    compare(st.cameraFeed().cameras.length, 0)
+    verify(!st.openVisiblePip("1"))
+  }
+
+  function test_feed_refreshes_once_and_never_supersedes_edits() {
+    st.loadPreviewMock()
+    st.hiddenCameras = ["11"]
+    st.refreshFeed("open")
+    compare(scryptedJobs[0], {action:"discover", args:["--max-age","60"]})
+    st.savePreferences({refreshSeconds:0},false)
+    st.refreshFeed("refresh")
+    st.finishScrypted({status:"ok", cameras:st.rawCameras})
+    compare(scryptedJobs[1].action, "preferences")
+    st.finishScrypted({status:"ok"})
+    compare(st.cameraFeed().refreshSeconds, 0)
+    st.refreshFeed("thumbnails")
+    st.refreshFeed("thumbnails")
+    compare(snapshotJobs.length, 1)
+    compare(snapshotJobs[0].ids, ["10", "12", "13"])
+    st.finishSnapshots({status:"ok", updated:{"10":{ok:true, path:"/private", ts:900}}})
+    compare(st.cameraFeed().cameras[0].snapshotTs, 900)
+    st.finishSnapshots({status:"ok", updated:{"10":{ok:false}}})
+    compare(st.cameraFeed().cameras[0].snapshotTs, 0)
+    compare(st.cameraFeed().revision, 1)
+    st.refreshFeed("refresh")
+    compare(scryptedJobs[2], {action:"discover", args:[]})
   }
 
   function test_signout_not_dropped_by_refresh() {

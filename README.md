@@ -97,9 +97,15 @@ omarchy-shell studio.bulkhead.scrypted toggleMute "Front Door"
 omarchy-shell studio.bulkhead.scrypted closeAllPips
 ```
 
+## Using cameras in Omarchy Home
+
+Scrypted works on its own. With both plugins at version 0.2.0 or later, choose **Scrypted** in [Omarchy Home](https://github.com/Bulkhead-Studio/omarchy-home) settings. Its **Cameras** tab mirrors the visible grid, including pin order, thumbnails and PiP status. Hide or pin cameras and set the thumbnail interval here in Scrypted. Turning refresh **Off** still allows one image when you open the tab or refresh manually.
+
+Home uses the local `studio.bulkhead.scrypted.cameras` IPC target. The `inventory` method returns version 1 of the visible camera list. The `refresh` method accepts `open`, `refresh`, `thumbnails` or `playback` for a single update. The `openPip` method takes the exact ID of a visible, online camera and leaves an existing window open. The shortcut commands above still accept camera names.
+
 ## How streaming works
 
-- **In the tray panel:** Uses Scrypted's `@scrypted/snapshot` plugin over HTTPS (`:10443`) into RAM tmpfs (`$XDG_RUNTIME_DIR/omarchy-scrypted`), refreshing only while the panel is open. Zero idle load when closed.
+- **In the tray panel:** Uses Scrypted's `@scrypted/snapshot` plugin over HTTPS (`:10443`) into RAM tmpfs (`$XDG_RUNTIME_DIR/omarchy-scrypted`), refreshing only while the camera grid, focus view or Home’s Cameras tab is open.
 - **On LAN:** Floating `mpv` PiP windows connect directly to each camera's `@scrypted/prebuffer-mixin` RTSP rebroadcast URL with `?prebuffer=0` (real-time live edge, zero server-side transcoding) and reconnect automatically on stream drops.
 - **Remote / Tailscale fallback:** If you configure an optional fallback URL and direct LAN RTSP ports are unreachable, panel thumbnails keep working over `:10443` and PiP automatically falls back to a localhost-only snapshot stream bridge.
 

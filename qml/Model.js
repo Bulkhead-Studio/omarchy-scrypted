@@ -63,6 +63,7 @@ function orderCameras(cameras, hiddenIds, pinnedIds) {
     result.push({
       id: String(cam.id),
       name: sanitizePlainText(cam.name || ("Camera " + cam.id), 64),
+      room: sanitizePlainText(cam.room, 60),
       type: sanitizePlainText(cam.type || "Camera", 24),
       online: !!cam.online,
       hasSnapshot: !!cam.hasSnapshot,

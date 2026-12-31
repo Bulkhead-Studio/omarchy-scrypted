@@ -31,25 +31,14 @@ QtObject {
   property string pipCorner: "bottom-right"
   property bool openWithAudio: false
 
-  // Temporary panel choices are never saved with the preferences.
-  property bool editingConnection: false
-  property bool hiddenExpanded: false
-  readonly property bool showConnectionForm: !configured || editingConnection
-
-  function resetSettingsView() {
-    editingConnection = false
-    hiddenExpanded = false
-  }
-
   property var rawCameras: []
   property var pips: []
   property int snapshotEpoch: 0
+  property int inventoryRevision: 0
 
   readonly property var allCameras: Model.orderCameras(rawCameras, hiddenCameras, pinnedCameras)
   readonly property var visibleCameras: allCameras.filter(cam => !cam.hidden)
   readonly property int hiddenCount: allCameras.length - visibleCameras.length
-  readonly property var hiddenCameraRows: hiddenExpanded ? allCameras.filter(cam => cam.hidden) : []
-  onHiddenCountChanged: if (hiddenCount === 0) hiddenExpanded = false
   readonly property int onlineCount: {
     var n = 0
     for (var i = 0; i < visibleCameras.length; i++) {
@@ -62,6 +51,7 @@ QtObject {
   property var _pendingAction: null
   property var _pipQueue: []
 
+  signal connectionReset()
   signal scryptedRequest(var job)
   signal snapshotRequest(var job)
   signal pipRequest(var job)
@@ -76,6 +66,50 @@ QtObject {
 
   function matchCamera(query) {
     return Model.matchCamera(visibleCameras, query) || Model.matchCamera(allCameras, query)
+  }
+
+  // IPC v1 projects only display data. Thumbnail files stay in our private
+  // runtime directory. Consumers get the camera id and revision, never a URL.
+  function cameraFeed() {
+    var list = configured ? visibleCameras.slice(0, 64) : []
+    return {
+      version: 1, initialized: initialized, configured: configured,
+      busy: busy, error: statusCode !== "ok" && statusCode !== "unconfigured",
+      allHidden: configured && !list.length && hiddenCount > 0,
+      refreshSeconds: refreshSeconds, revision: inventoryRevision,
+      cameras: list.map(cam => {
+        var pip = pipFor(cam.id)
+        return {
+          id: cam.id, name: cam.name, room: cam.room, online: cam.online, pinned: cam.pinned,
+          resolution: cam.resolution, snapshotTs: cam.online && cam.snapshotPath ? cam.snapshotTs : 0,
+          playback: !pip ? "" : pip.paused ? "paused" : pip.muted ? "muted" : "playing"
+        }
+      })
+    }
+  }
+
+  // Each request is one-shot. A viewer disappearing can never leave a
+  // background subscription behind or overwrite an in-flight settings edit.
+  function refreshFeed(request) {
+    if (request === "open" || request === "refresh") {
+      if (!busy) {
+        if (configured) discover(request === "open" ? 60 : 0)
+        else { loadStatus(); return }
+      }
+      if (!pipBusy) refreshPips(false)
+    } else if (request === "thumbnails" && configured && !busy) {
+      requestSnapshots([], 384)
+    } else if (request === "playback" && activePipCount && !pipBusy) {
+      refreshPips(false)
+    }
+  }
+
+  function openVisiblePip(id) {
+    if (!configured || !visibleCameras.some(c => c.id === id && c.online)) return false
+    if (hasPip(id)) return true
+    if (_pipQueue.length >= 8) return false
+    openPip(id)
+    return true
   }
 
   function applyConfig(cfg) {
@@ -224,13 +258,16 @@ QtObject {
       if (data.config) applyConfig(data.config)
       if (data.configured !== undefined) {
         configured = !!data.configured
-        editingConnection = false
+        connectionReset()
       }
       if (data.hasPassword !== undefined) hasPassword = !!data.hasPassword
       if (data.mpvAvailable !== undefined) mpvAvailable = !!data.mpvAvailable
       if (data.secretToolAvailable !== undefined) secretToolAvailable = !!data.secretToolAvailable
       if (data.route !== undefined) route = String(data.route || "")
-      if (Array.isArray(data.cameras)) rawCameras = data.cameras.slice()
+      if (Array.isArray(data.cameras)) {
+        rawCameras = data.cameras.slice()
+        inventoryRevision++
+      }
     } else if (data.status === "saved") {
       statusCode = "ok"
       noticeKey = data.copied ? "snapshotSavedCopied" : "snapshotSaved"
@@ -240,7 +277,7 @@ QtObject {
       if (statusCode === "authRequired") {
         configured = false
         hasPassword = false
-        resetSettingsView()
+        connectionReset()
       }
     }
 
@@ -263,9 +300,9 @@ QtObject {
       var cam = rawCameras[i]
       var copy = Object.assign({}, cam)
       var entry = updated[String(cam.id)]
-      if (entry && entry.ok && entry.path) {
-        copy.snapshotPath = String(entry.path)
-        copy.snapshotTs = Number(entry.ts || Date.now())
+      if (entry) {
+        copy.snapshotPath = entry.ok && entry.path ? String(entry.path) : ""
+        copy.snapshotTs = copy.snapshotPath ? Number(entry.ts || Date.now()) : 0
         changed = true
       }
       nextCameras.push(copy)
@@ -276,10 +313,14 @@ QtObject {
     }
   }
 
-  function finishPip(data) {
+  function finishPip(data, quick) {
     pipBusy = false
     if (data && typeof data === "object") {
-      if (Array.isArray(data.pips)) pips = data.pips.slice()
+      // A quick PID check cannot tell whether the player is paused or muted.
+      if (Array.isArray(data.pips)) pips = data.pips.map(pip => {
+        var previous = quick && pipFor(pip.id)
+        return previous && previous.pid === pip.pid ? previous : pip
+      })
       if (data.status && data.status !== "ok") {
         statusCode = String(data.status)
       }
@@ -317,6 +358,6 @@ QtObject {
   }
 
   function previewScene(name) {
-    return decodeURIComponent(Qt.resolvedUrl("assets/preview/" + name + ".svg").toString().replace(/^file:\/\//, ""))
+    return decodeURIComponent(Qt.resolvedUrl("../assets/preview/" + name + ".svg").toString().replace(/^file:\/\//, ""))
   }
 }

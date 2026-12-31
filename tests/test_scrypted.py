@@ -221,6 +221,7 @@ class ScryptedRpcMockTests(unittest.TestCase):
                     "101": {
                         "type": {"value": "Camera"},
                         "name": {"value": "Front Door <img src=x>"},
+                        "room": {"value": "Entrance"},
                         "online": {"value": True},
                         "motionDetected": {"value": True},
                         "interfaces": {"value": ["Camera", "VideoCamera", "Settings", "MotionSensor"]},
@@ -301,6 +302,7 @@ class ScryptedRpcMockTests(unittest.TestCase):
                 self.assertEqual(len(cams), 1)
                 cam = cams[0]
                 self.assertEqual(cam["id"], "101")
+                self.assertEqual(cam["room"], "Entrance")
                 self.assertNotIn("<", cam["name"])
                 self.assertNotIn(">", cam["name"])
                 self.assertTrue(cam["online"])

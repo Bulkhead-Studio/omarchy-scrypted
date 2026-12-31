@@ -4,7 +4,6 @@
 import QtQuick
 import QtQuick.Controls
 import Quickshell
-import Quickshell.Io
 import qs.Ui
 import qs.Commons
 import qs.Commons as Commons
@@ -17,8 +16,11 @@ Panel {
   manageIpc: false
 
   readonly property bool previewMode: moduleName === "preview"
-  readonly property string scryptedHelper: decodeURIComponent(Qt.resolvedUrl("scrypted.py").toString().replace(/^file:\/\//, ""))
-  readonly property string pipHelper: decodeURIComponent(Qt.resolvedUrl("pip.py").toString().replace(/^file:\/\//, ""))
+  readonly property var sessionService: !previewMode && bar?.shell && typeof bar.shell.serviceFor === "function"
+    ? bar.shell.serviceFor("studio.bulkhead.scrypted") : null
+  readonly property var scrypted: sessionService ? sessionService.ctrl : previewState
+  ScryptedState { id: previewState }
+  PanelState { id: panelState; ctrl: root.scrypted }
 
   // "grid" | "focus" | "settings"
   property string view: "grid"
@@ -27,35 +29,15 @@ Panel {
   implicitWidth: icon.implicitWidth
   implicitHeight: icon.implicitHeight
 
-  Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  Translations { id: strings; directory: Qt.resolvedUrl("../i18n") }
 
-  ScryptedState {
-    id: scrypted
-    onScryptedRequest: function(job) {
-      if (root.previewMode) return
-      var args = ["timeout", "-k", "1", "20", "python3", "-B", root.scryptedHelper, job.action]
-      if (job.args && job.args.length) args = args.concat(job.args)
-      scryptedProc.payload = job.stdin ? JSON.stringify(job.stdin) : ""
-      scryptedProc.stdinEnabled = scryptedProc.payload !== ""
-      scryptedProc.command = args
-      scryptedProc.running = true
+  Connections {
+    target: root.scrypted
+    function onInventoryRevisionChanged() {
+      if (root.opened && root.scrypted.configured) root.triggerSnapshotPull()
     }
-    onSnapshotRequest: function(job) {
-      if (root.previewMode) return
-      var idArg = (job.ids || []).join(",")
-      var wArg = String(job.width || 640)
-      snapshotProc.command = ["timeout", "-k", "1", "18", "python3", "-B", root.scryptedHelper, "snapshots", idArg, wArg]
-      snapshotProc.running = true
-    }
-    onPipRequest: function(job) {
-      if (root.previewMode) return
-      var args = ["timeout", "-k", "1", "15", "python3", "-B", root.pipHelper, job.action]
-      if (job.args && job.args.length) args = args.concat(job.args)
-      pipProc.command = args
-      pipProc.running = true
-    }
-    onNoticeKeyChanged: {
-      if (noticeKey !== "") noticeClearTimer.restart()
+    function onConfiguredChanged() {
+      if (root.opened && root.scrypted.configured) root.view = "grid"
     }
   }
 
@@ -140,54 +122,6 @@ Panel {
     function toggleMute(query: string): void { root.pipByQuery(query, "mute") }
   }
 
-  Process {
-    id: scryptedProc
-    property string payload: ""
-    stdout: StdioCollector { id: scryptedOut }
-    onStarted: {
-      if (stdinEnabled) {
-        write(payload)
-        payload = ""
-        stdinEnabled = false
-      }
-    }
-    onExited: {
-      var data
-      try { data = JSON.parse(scryptedOut.text) }
-      catch (err) { data = { status: "error" } }
-      var wasUnconfigured = !scrypted.configured
-      scrypted.finishScrypted(data)
-      if (root.opened && scrypted.configured) {
-        if (wasUnconfigured) root.view = "grid"
-        if (data && data.status === "ok" && Array.isArray(data.cameras) && data.cameras.length > 0) {
-          root.triggerSnapshotPull()
-        }
-      }
-    }
-  }
-
-  Process {
-    id: snapshotProc
-    stdout: StdioCollector { id: snapshotOut }
-    onExited: {
-      var data
-      try { data = JSON.parse(snapshotOut.text) }
-      catch (err) { data = { status: "error" } }
-      scrypted.finishSnapshots(data)
-    }
-  }
-
-  Process {
-    id: pipProc
-    stdout: StdioCollector { id: pipOut }
-    onExited: {
-      var data
-      try { data = JSON.parse(pipOut.text) }
-      catch (err) { data = { status: "error" } }
-      scrypted.finishPip(data)
-    }
-  }
-
   // Runs ONLY while the popup is open and displaying cameras.
   Timer {
     id: snapshotTimer
@@ -203,33 +137,21 @@ Panel {
     onTriggered: root.triggerSnapshotPull()
   }
 
-  // Runs ONLY while one or more mpv PiP windows are open so closing a window externally clears the bar badge.
-  Timer {
-    id: pipWatchTimer
-    interval: 8000
-    repeat: true
-    running: !root.previewMode && scrypted.activePipCount > 0
-    onTriggered: scrypted.refreshPips(!root.opened)
-  }
+  Component.onCompleted: if (previewMode) previewState.loadPreviewMock()
 
-  Timer {
-    id: noticeClearTimer
-    interval: 3500
-    repeat: false
-    onTriggered: scrypted.noticeKey = ""
+  // Count viewers, including widgets destroyed while open.
+  readonly property var activeService: opened ? sessionService : null
+  property var registeredService: null
+  onActiveServiceChanged: {
+    if (registeredService) registeredService.openPanels--
+    registeredService = activeService
+    if (registeredService) registeredService.openPanels++
   }
-
-  Component.onCompleted: {
-    if (root.previewMode) {
-      scrypted.loadPreviewMock()
-    } else {
-      scrypted.loadStatus()
-    }
-  }
+  Component.onDestruction: if (registeredService) registeredService.openPanels--
 
   onOpenedChanged: {
     if (!opened) {
-      scrypted.resetSettingsView()
+      panelState.resetSettingsView()
       return
     }
     if (root.previewMode) return
@@ -296,13 +218,13 @@ Panel {
       readonly property int cardRadius: Math.max(Style.space(6), Math.min(Style.cornerRadius, Style.space(12)))
 
       onActiveViewChanged: {
-        if (activeView !== "settings") scrypted.resetSettingsView()
+        if (activeView !== "settings") panelState.resetSettingsView()
         scroll.contentY = 0
       }
 
       Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Escape) {
-          if (scrypted.editingConnection) scrypted.editingConnection = false
+          if (panelState.editingConnection) panelState.editingConnection = false
           else if (activeView === "focus") root.view = "grid"
           else if (activeView === "settings" && scrypted.configured) root.view = "grid"
           else root.close()
@@ -792,7 +714,7 @@ Panel {
               text: strings.tn("hiddenNote", scrypted.hiddenCount).arg(Commons.I18n.formatNumber(scrypted.hiddenCount))
               onClicked: {
                 root.view = "settings"
-                scrypted.hiddenExpanded = true
+                panelState.hiddenExpanded = true
               }
             }
           }
@@ -964,7 +886,7 @@ Panel {
           // VIEW 3: SETTINGS & SETUP
           // =================================================================
           Column {
-            visible: bodyRoot.activeView === "settings" && !scrypted.showConnectionForm
+            visible: bodyRoot.activeView === "settings" && !panelState.showConnectionForm
             width: parent.width
             spacing: bodyRoot.gap
 
@@ -1130,14 +1052,14 @@ Panel {
                 fontSize: Style.font.bodySmall
                 foreground: Qt.alpha(Commons.Color.popups.text, 0.8)
                 text: strings.tn("hiddenCameras", scrypted.hiddenCount).arg(Commons.I18n.formatNumber(scrypted.hiddenCount))
-                chevron: scrypted.hiddenExpanded ? "󰅃" : "󰅀"
+                chevron: panelState.hiddenExpanded ? "󰅃" : "󰅀"
                 Accessible.expandable: true
-                Accessible.expanded: scrypted.hiddenExpanded
-                onClicked: scrypted.hiddenExpanded = !scrypted.hiddenExpanded
+                Accessible.expanded: panelState.hiddenExpanded
+                onClicked: panelState.hiddenExpanded = !panelState.hiddenExpanded
               }
 
               Repeater {
-                model: scrypted.hiddenCameraRows
+                model: panelState.hiddenCameraRows
                 delegate: cameraRow
               }
             }
@@ -1150,13 +1072,13 @@ Panel {
               iconText: "󰒋"
               text: strings.t("sectionServer")
               chevron: Commons.I18n.rightToLeft ? "󰅁" : "󰅂"
-              onClicked: scrypted.editingConnection = true
+              onClicked: panelState.editingConnection = true
             }
           }
 
           // Destroy drafts (including a revealed password) when leaving the form.
           Loader {
-            active: root.opened && bodyRoot.activeView === "settings" && scrypted.showConnectionForm
+            active: root.opened && bodyRoot.activeView === "settings" && panelState.showConnectionForm
             onActiveChanged: scroll.contentY = 0
             visible: active
             width: parent.width
@@ -1170,7 +1092,7 @@ Panel {
                   visible: scrypted.configured
                   iconText: Commons.I18n.rightToLeft ? "󰁔" : "󰁍"
                   tooltipText: Model.sanitizeTooltip(strings.t("backToSettings"))
-                  onClicked: scrypted.editingConnection = false
+                  onClicked: panelState.editingConnection = false
                 }
 
                 PlainText {

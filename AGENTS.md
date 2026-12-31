@@ -1,6 +1,6 @@
 # Omarchy Scrypted
 
-Start with [README](README.md) and [decisions](DECISIONS.md). The bar panel lives in [BarWidget.qml](BarWidget.qml), state in [ScryptedState.qml](ScryptedState.qml), Scrypted API + snapshots in [scrypted.py](scrypted.py), and multi-window mpv PiP in [pip.py](pip.py).
+Start with [README](README.md) and [decisions](DECISIONS.md). The bar panel lives in [BarWidget.qml](qml/BarWidget.qml), shared service in [Service.qml](qml/Service.qml), state in [ScryptedState.qml](qml/ScryptedState.qml), Scrypted API + snapshots in [scrypted.py](scrypted.py), and multi-window mpv PiP in [pip.py](pip.py).
 
 ```sh
 scripts/check-invariants.py --self-test

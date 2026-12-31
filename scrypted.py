@@ -789,6 +789,9 @@ def extract_cameras_from_rpc(
         if not isinstance(ifaces, list):
             ifaces = []
         name = sanitize_text((entry.get("name") or {}).get("value") or f"Camera {cid}")
+        room = entry.get("room")
+        if isinstance(room, dict):
+            room = room.get("value")
         online = bool((entry.get("online") or {}).get("value", True))
         has_snapshot = "Camera" in ifaces
         has_motion = "MotionSensor" in ifaces
@@ -851,6 +854,7 @@ def extract_cameras_from_rpc(
                 "motionDetected": motion_detected,
                 "resolution": resolution,
                 "codec": codec,
+                "room": sanitize_text(room, max_len=60) if isinstance(room, str) else "",
                 "snapshotPath": str(snap_path) if snap_ts else "",
                 "snapshotTs": snap_ts,
             }
