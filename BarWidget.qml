@@ -491,11 +491,14 @@ Panel {
               }
 
               IconAction {
+                readonly property bool inSettings: bodyRoot.activeView === "settings"
                 visible: scrypted.configured
-                iconText: "󰒓"
-                selected: bodyRoot.activeView === "settings"
-                tooltipText: Model.sanitizeTooltip(strings.t("settings"))
-                onClicked: root.view = selected ? "grid" : "settings"
+                width: inSettings ? implicitWidth : Style.space(32)
+                iconText: inSettings ? (Commons.I18n.rightToLeft ? "󰁔" : "󰁍") : "󰒓"
+                text: inSettings ? strings.t("sectionCameras") : ""
+                foreground: inSettings ? Commons.Color.accent : Commons.Color.foreground
+                tooltipText: Model.sanitizeTooltip(strings.t(inSettings ? "back" : "settings"))
+                onClicked: root.view = inSettings ? "grid" : "settings"
               }
             }
           }

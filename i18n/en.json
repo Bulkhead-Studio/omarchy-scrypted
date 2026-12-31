@@ -10,7 +10,7 @@
   "routeFallback": "Remote",
   "refresh": "Refresh cameras",
   "settings": "Settings",
-  "back": "Back to grid",
+  "back": "Back to cameras",
   "backToSettings": "Back to settings",
   "closeAllPips": "Close all PiP windows",
   "pip": "PiP",
