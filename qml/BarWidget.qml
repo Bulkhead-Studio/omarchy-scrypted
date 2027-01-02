@@ -48,11 +48,7 @@ Panel {
   }
 
   function findVisibleCamera(cameraId) {
-    var cams = scrypted.visibleCameras
-    for (var i = 0; i < cams.length; i++) {
-      if (cams[i].id === String(cameraId)) return cams[i]
-    }
-    return null
+    return Model.findCamera(scrypted.visibleCameras, cameraId)
   }
 
   function openFocus(cameraId) {
@@ -208,14 +204,15 @@ Panel {
 
     content: Item {
       id: bodyRoot
-      width: parent.width
+      anchors.fill: parent
       implicitHeight: Math.min(bodyCol.implicitHeight, Style.space(640))
 
       readonly property int gap: Style.space(8)
       readonly property string activeView: root.effectiveView()
-      readonly property var focusedCam: root.findVisibleCamera(root.focusedCameraId)
+      readonly property var focusedCam: Model.findCamera(scrypted.visibleCameras, root.focusedCameraId)
       readonly property var focusedPip: focusedCam ? scrypted.pipFor(focusedCam.id) : null
       readonly property int cardRadius: Math.max(Style.space(6), Math.min(Style.cornerRadius, Style.space(12)))
+      readonly property bool keepStillsLoaded: root.opened || panel.visible
 
       onActiveViewChanged: {
         if (activeView !== "settings") panelState.resetSettingsView()
@@ -525,15 +522,18 @@ Panel {
               readonly property real tileHeight: Math.round(tileWidth * 9 / 16)
 
               Repeater {
-                model: scrypted.visibleCameras
+                model: scrypted.visibleCameraIds
                 delegate: Rectangle {
                   id: tile
-                  required property var modelData
+                  required property string modelData
                   required property int index
 
-                  readonly property var pipInfo: scrypted.pipFor(modelData.id)
+                  readonly property var cam: Model.findCamera(scrypted.visibleCameras, modelData)
+                  readonly property var pipInfo: scrypted.pipFor(modelData)
                   readonly property bool pipOpen: pipInfo !== null
-                  readonly property string imageSource: Model.fileUrlWithVersion(modelData.snapshotPath, modelData.snapshotTs)
+                  readonly property string imageSource: cam
+                    ? Model.fileUrlWithVersion(cam.snapshotPath, cam.snapshotTs)
+                    : ""
 
                   width: camGrid.tileWidth
                   height: camGrid.tileHeight
@@ -545,34 +545,31 @@ Panel {
                     ? Commons.Color.accent
                     : (tileMouse.containsMouse ? Qt.alpha(Commons.Color.popups.text, 0.4) : Qt.alpha(Commons.Color.popups.text, 0.16))
 
-                  // Snapshot preview (released when panel closes so zero VRAM is retained idle)
-                  Image {
+                  // Double-buffered snapshot preview (released once panel finishes closing)
+                  StillImage {
                     id: thumb
                     anchors.fill: parent
-                    source: root.opened ? tile.imageSource : ""
-                    sourceSize.width: Math.max(192, Math.round(tile.width))
-                    sourceSize.height: Math.max(108, Math.round(tile.height))
+                    sourceUrl: bodyRoot.keepStillsLoaded ? tile.imageSource : ""
+                    targetWidth: 384
+                    targetHeight: 216
                     fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: false
-                    visible: status === Image.Ready
                   }
 
                   // Placeholder while waiting for first still or when offline
                   Column {
                     anchors.centerIn: parent
                     spacing: Style.space(4)
-                    visible: thumb.status !== Image.Ready
+                    visible: !thumb.ready
 
                     PlainText {
                       anchors.horizontalCenter: parent.horizontalCenter
-                      text: tile.modelData.online ? "󰕧" : "󰕨"
+                      text: tile.cam && tile.cam.online ? "󰕧" : "󰕨"
                       font.pixelSize: Style.font.display
                       opacity: 0.35
                     }
                     PlainText {
                       anchors.horizontalCenter: parent.horizontalCenter
-                      text: tile.modelData.online ? tile.modelData.resolution : strings.t("offline")
+                      text: tile.cam && tile.cam.online ? tile.cam.resolution : strings.t("offline")
                       font.pixelSize: Style.font.caption
                       opacity: 0.55
                     }
@@ -584,7 +581,7 @@ Panel {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openFocus(tile.modelData.id)
+                    onClicked: root.openFocus(tile.modelData)
                   }
 
                   // Top-left camera name + live status dot
@@ -609,7 +606,7 @@ Panel {
                         height: Style.space(7)
                         radius: width / 2
                         anchors.verticalCenter: parent.verticalCenter
-                        color: tile.modelData.online ? "#5cc99b" : "#e06c75"
+                        color: tile.cam && tile.cam.online ? "#5cc99b" : "#e06c75"
                       }
 
                       PlainText {
@@ -619,11 +616,11 @@ Panel {
                         font.pixelSize: Style.font.caption
                         font.bold: true
                         color: "#f2f4f8"
-                        text: tile.modelData.name
+                        text: tile.cam ? tile.cam.name : ""
                       }
 
                       PlainText {
-                        visible: tile.modelData.motionDetected
+                        visible: !!(tile.cam && tile.cam.motionDetected)
                         anchors.verticalCenter: parent.verticalCenter
                         text: "󰶑"
                         font.pixelSize: Style.font.caption
@@ -667,8 +664,8 @@ Panel {
                       anchors.verticalCenter: parent.verticalCenter
                       font.pixelSize: Style.font.caption
                       color: "#d4dae6"
-                      text: tile.modelData.online
-                        ? (tile.modelData.resolution || (tile.modelData.rtspReachable ? strings.t("modeRtsp") : strings.t("modeSnapshot")))
+                      text: tile.cam && tile.cam.online
+                        ? (tile.cam.resolution || (tile.cam.rtspReachable ? strings.t("modeRtsp") : strings.t("modeSnapshot")))
                         : strings.t("offline")
                     }
 
@@ -687,7 +684,7 @@ Panel {
                         tooltipText: Model.sanitizeTooltip(
                           strings.t(tile.pipInfo && tile.pipInfo.muted ? "unmutePip" : "mutePip")
                         )
-                        onClicked: scrypted.toggleMute(tile.modelData.id)
+                        onClicked: scrypted.toggleMute(tile.modelData)
                       }
 
                       IconAction {
@@ -699,7 +696,7 @@ Panel {
                         tooltipText: Model.sanitizeTooltip(
                           strings.t(tile.pipOpen ? "closePip" : "openPip")
                         )
-                        onClicked: scrypted.togglePip(tile.modelData.id)
+                        onClicked: scrypted.togglePip(tile.modelData)
                       }
                     }
                   }
@@ -795,24 +792,21 @@ Panel {
               border.width: bodyRoot.focusedPip ? 2 : 1
               border.color: bodyRoot.focusedPip ? Commons.Color.accent : Qt.alpha(Commons.Color.popups.text, 0.18)
 
-              Image {
+              StillImage {
                 id: focusImg
                 anchors.fill: parent
-                source: root.opened && bodyRoot.focusedCam
+                sourceUrl: bodyRoot.keepStillsLoaded && bodyRoot.focusedCam
                   ? Model.fileUrlWithVersion(bodyRoot.focusedCam.snapshotPath, bodyRoot.focusedCam.snapshotTs)
                   : ""
-                sourceSize.width: Math.max(480, Math.round(width))
-                sourceSize.height: Math.max(270, Math.round(height))
+                targetWidth: 960
+                targetHeight: 540
                 fillMode: Image.PreserveAspectFit
-                asynchronous: true
-                cache: false
-                visible: status === Image.Ready
               }
 
               Column {
                 anchors.centerIn: parent
                 spacing: Style.space(6)
-                visible: focusImg.status !== Image.Ready
+                visible: !focusImg.ready
 
                 PlainText {
                   anchors.horizontalCenter: parent.horizontalCenter
@@ -996,6 +990,9 @@ Panel {
                 id: cameraRow
                 Row {
                   required property var modelData
+                  readonly property var cam: typeof modelData === "string"
+                    ? Model.findCamera(scrypted.allCameras, modelData)
+                    : modelData
                   width: parent.width
                   spacing: Style.space(6)
 
@@ -1004,7 +1001,7 @@ Panel {
                     height: Style.space(7)
                     radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    color: modelData.online ? "#5cc99b" : "#e06c75"
+                    color: cam && cam.online ? "#5cc99b" : "#e06c75"
                   }
 
                   PlainText {
@@ -1012,37 +1009,37 @@ Panel {
                     width: parent.width - Style.space(86)
                     elide: Text.ElideRight
                     font.pixelSize: Style.font.bodySmall
-                    opacity: modelData.hidden ? 0.45 : 1.0
-                    text: modelData.resolution
-                      ? (modelData.name + " · " + modelData.resolution)
-                      : modelData.name
+                    opacity: cam && cam.hidden ? 0.45 : 1.0
+                    text: !cam ? "" : (cam.resolution
+                      ? (cam.name + " · " + cam.resolution)
+                      : cam.name)
                   }
 
                   IconAction {
                     width: Style.space(28)
                     height: Style.space(28)
-                    iconText: modelData.pinned ? "󰐃" : "󰐄"
-                    selected: modelData.pinned
+                    iconText: cam && cam.pinned ? "󰐃" : "󰐄"
+                    selected: !!(cam && cam.pinned)
                     tooltipText: Model.sanitizeTooltip(
-                      strings.t(modelData.pinned ? "unpinCamera" : "pinCamera")
+                      strings.t(cam && cam.pinned ? "unpinCamera" : "pinCamera")
                     )
-                    onClicked: scrypted.togglePinned(modelData.id)
+                    onClicked: if (cam) scrypted.togglePinned(cam.id)
                   }
 
                   IconAction {
                     width: Style.space(28)
                     height: Style.space(28)
-                    iconText: modelData.hidden ? "󰈉" : "󰈈"
+                    iconText: cam && cam.hidden ? "󰈉" : "󰈈"
                     tooltipText: Model.sanitizeTooltip(
-                      strings.t(modelData.hidden ? "showCamera" : "hideCamera")
+                      strings.t(cam && cam.hidden ? "showCamera" : "hideCamera")
                     )
-                    onClicked: scrypted.toggleHidden(modelData.id)
+                    onClicked: if (cam) scrypted.toggleHidden(cam.id)
                   }
                 }
               }
 
               Repeater {
-                model: scrypted.visibleCameras
+                model: scrypted.visibleCameraIds
                 delegate: cameraRow
               }
 

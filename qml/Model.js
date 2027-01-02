@@ -93,6 +93,15 @@ function orderCameras(cameras, hiddenIds, pinnedIds) {
   return result
 }
 
+function findCamera(cameras, cameraId) {
+  if (!cameras || !cameras.length) return null
+  var target = String(cameraId)
+  for (var i = 0; i < cameras.length; i++) {
+    if (cameras[i] && String(cameras[i].id) === target) return cameras[i]
+  }
+  return null
+}
+
 function findPip(pips, cameraId) {
   if (!pips || !pips.length) return null
   var target = String(cameraId)

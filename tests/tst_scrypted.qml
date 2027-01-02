@@ -301,6 +301,82 @@ TestCase {
   }
 
   Component { id: imageComp; Image { sourceSize.width: 256; sourceSize.height: 144 } }
+  Component { id: stillComp; StillImage { width: 256; height: 144; targetWidth: 256; targetHeight: 144 } }
+
+  function test_visible_camera_ids_stay_stable_across_discovery_and_snapshots() {
+    var idChanges = 0
+    st.visibleCameraIdsChanged.connect(function() { idChanges += 1 })
+    st.finishScrypted({
+      status: "ok",
+      configured: true,
+      cameras: [
+        { id: "10", name: "Front Door", online: true, resolution: "1920x1080", snapshotPath: "/run/snap-10.jpg", snapshotTs: 100 },
+        { id: "11", name: "Driveway", online: true, resolution: "1920x1080", snapshotPath: "/run/snap-11.jpg", snapshotTs: 100 }
+      ]
+    })
+    compare(st.visibleCameraIds, ["11", "10"])
+    compare(idChanges, 1)
+    compare(Model.findCamera(st.visibleCameras, "10").name, "Front Door")
+    compare(Model.findCamera(st.visibleCameras, "99"), null)
+
+    // Repeat discovery with identical order must not churn visibleCameraIds.
+    st.finishScrypted({
+      status: "ok",
+      configured: true,
+      cameras: [
+        { id: "10", name: "Front Door", online: true, resolution: "1920x1080", snapshotPath: "/run/snap-10.jpg", snapshotTs: 150 },
+        { id: "11", name: "Driveway", online: true, resolution: "1920x1080", snapshotPath: "/run/snap-11.jpg", snapshotTs: 150 }
+      ]
+    })
+    compare(idChanges, 1)
+
+    // Snapshot refreshes must update timestamps without rebuilding tiles.
+    st.finishSnapshots({
+      status: "ok",
+      updated: {
+        "10": { ok: true, path: "/run/snap-10.jpg", ts: 200 },
+        "11": { ok: true, path: "/run/snap-11.jpg", ts: 200 }
+      }
+    })
+    compare(idChanges, 1)
+    compare(Model.findCamera(st.visibleCameras, "10").snapshotTs, 200)
+
+    // Pinning or hiding changes visible order and does emit visibleCameraIdsChanged.
+    st.togglePinned("10")
+    compare(st.visibleCameraIds, ["10", "11"])
+    compare(idChanges, 2)
+    st.toggleHidden("11")
+    compare(st.visibleCameraIds, ["10"])
+    compare(idChanges, 3)
+  }
+
+  function test_still_image_double_buffers_without_dropping_ready_state() {
+    var pathA = st.previewScene("front-door")
+    var pathB = st.previewScene("driveway")
+    var still = createTemporaryObject(stillComp, this, {
+      sourceUrl: Model.fileUrlWithVersion(pathA, 1)
+    })
+    verify(still.ready)
+
+    var droppedReady = false
+    still.readyChanged.connect(function() { if (!still.ready) droppedReady = true })
+
+    // Updating version on the same camera must never flash back to not-ready.
+    still.sourceUrl = Model.fileUrlWithVersion(pathA, 2)
+    tryCompare(still, "_frontIsA", true, 1000)
+    verify(still.ready)
+    verify(!droppedReady)
+
+    // Switching to another camera image also swaps cleanly without dropping ready.
+    still.sourceUrl = Model.fileUrlWithVersion(pathB, 3)
+    tryCompare(still, "_frontIsA", false, 1000)
+    verify(still.ready)
+    verify(!droppedReady)
+
+    // Clearing sourceUrl releases both textures (zero idle VRAM).
+    still.sourceUrl = ""
+    verify(!still.ready)
+  }
 
   function test_preview_mock_is_synthetic_and_every_scene_renders() {
     st.loadPreviewMock()

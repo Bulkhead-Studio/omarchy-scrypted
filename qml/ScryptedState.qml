@@ -38,7 +38,25 @@ QtObject {
 
   readonly property var allCameras: Model.orderCameras(rawCameras, hiddenCameras, pinnedCameras)
   readonly property var visibleCameras: allCameras.filter(cam => !cam.hidden)
+  // Changes only when visible cameras are added, removed, or reordered so grid
+  // delegates survive periodic snapshot and discovery refreshes without flashing.
+  property var visibleCameraIds: []
   readonly property int hiddenCount: allCameras.length - visibleCameras.length
+
+  function _syncVisibleCameraIds() {
+    const next = visibleCameras.map(function(c) { return c.id })
+    if (next.length === visibleCameraIds.length) {
+      let same = true
+      for (let i = 0; i < next.length; i++) {
+        if (next[i] !== visibleCameraIds[i]) { same = false; break }
+      }
+      if (same) return
+    }
+    visibleCameraIds = next
+  }
+
+  onVisibleCamerasChanged: _syncVisibleCameraIds()
+  Component.onCompleted: _syncVisibleCameraIds()
   readonly property int onlineCount: {
     var n = 0
     for (var i = 0; i < visibleCameras.length; i++) {
