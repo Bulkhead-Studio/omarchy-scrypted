@@ -20,7 +20,7 @@ Click the CCTV icon to open a live thumbnail grid of your Scrypted cameras. Clic
 
 | Goal | Action |
 | --- | --- |
-| Connect Scrypted | Click the bar icon, enter your Scrypted URL (for example `https://192.0.2.10:10443`), optional remote fallback URL, and Scrypted login. |
+| Connect Scrypted | Click the bar icon, enter your HTTPS Scrypted URL (for example `https://192.0.2.10:10443`), optional HTTPS remote fallback URL, and Scrypted login. |
 | Watch from the tray | Open the panel for a 2-column thumbnail grid refreshing only while open. Click any tile (or press `1`–`9`) for the large single-camera view. |
 | Float multi-PiP | Click the PiP icon on one or more cameras (or press `P` in focus view). Windows float, pin across workspaces, start muted, and stack automatically without overlapping. |
 | Toggle PiP audio | Click the speaker icon on any active camera tile or in focus view (or press `M`). |
@@ -75,7 +75,8 @@ If you removed the plugin without signing out, close any remaining PiP windows, 
 
 ```sh
 secret-tool clear service omarchy-scrypted
-rm -rf "${XDG_RUNTIME_DIR:-/tmp}/omarchy-scrypted"
+[ -n "${XDG_RUNTIME_DIR:-}" ] && rm -rf "$XDG_RUNTIME_DIR/omarchy-scrypted"
+rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-scrypted"
 ```
 
 Your server URLs and display preferences stay in `~/.config/omarchy/scrypted.json`. To delete them as well:

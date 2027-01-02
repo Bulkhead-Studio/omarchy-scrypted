@@ -71,7 +71,7 @@
   "showCamera": "Show camera",
   "sectionServer": "Server connection",
   "err.unconfigured": "Connect to a Scrypted server to view cameras.",
-  "err.invalidUrl": "Enter a valid http:// or https:// server URL without credentials.",
+  "err.invalidUrl": "Enter a valid https:// server URL without credentials.",
   "err.invalidCredentials": "Enter both username and password.",
   "err.authFailed": "Scrypted rejected the username or password.",
   "err.authRequired": "Password missing from keyring. Sign in again.",

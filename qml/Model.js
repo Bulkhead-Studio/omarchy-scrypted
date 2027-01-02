@@ -26,7 +26,9 @@ function shortResolution(raw) {
 
 function fileUrlWithVersion(path, version) {
   if (!path) return ""
-  var encoded = encodeURI(String(path)).replace(/#/g, "%23").replace(/\?/g, "%3F")
+  var raw = String(path)
+  if (raw.charAt(0) !== "/") return ""
+  var encoded = encodeURI(raw).replace(/#/g, "%23").replace(/\?/g, "%3F")
   var url = "file://" + encoded
   if (version && Number(version) > 0) url += "?v=" + String(Number(version))
   return url
@@ -38,7 +40,7 @@ function isValidUrlDraft(raw) {
   if (/[\x00-\x1f\x7f\s<>]/.test(text)) return false
   if (text.indexOf("@") !== -1) return false
   var normalized = text.indexOf("://") === -1 ? ("https://" + text) : text
-  return /^https?:\/\/[A-Za-z0-9.\[\]:-]+(?:\/[^\s?#]*)?$/.test(normalized)
+  return /^https:\/\/(?:\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(?::\d{1,5})?(?:\/[^\s?#;]*)?$/i.test(normalized)
 }
 
 function indexOfId(list, id) {

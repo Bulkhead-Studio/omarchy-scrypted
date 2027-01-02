@@ -42,12 +42,22 @@ TestCase {
 
   function test_url_draft_validation() {
     verify(Model.isValidUrlDraft("https://192.0.2.10:10443"))
+    verify(Model.isValidUrlDraft("HTTPS://192.0.2.10:10443"))
     verify(Model.isValidUrlDraft("192.0.2.10:10443"))
     verify(Model.isValidUrlDraft("https://scrypted.example:10443"))
+    verify(Model.isValidUrlDraft("https://[2001:db8::1]:10443"))
+    verify(!Model.isValidUrlDraft("http://192.0.2.10:10443"))
+    verify(!Model.isValidUrlDraft("HTTP://192.0.2.10:10443"))
+    verify(!Model.isValidUrlDraft("http://scrypted.example:10443"))
+    verify(!Model.isValidUrlDraft("http:192.0.2.10"))
+    verify(!Model.isValidUrlDraft("ftp://192.0.2.10"))
     verify(!Model.isValidUrlDraft(""))
     verify(!Model.isValidUrlDraft("https://user:pass@192.0.2.10:10443"))
     verify(!Model.isValidUrlDraft("https://192.0.2.10:10443?token=abc"))
     verify(!Model.isValidUrlDraft("javascript:alert(1)"))
+    compare(Model.fileUrlWithVersion("https://example.invalid/a.jpg", 1), "")
+    compare(Model.fileUrlWithVersion("relative/a.jpg", 1), "")
+    compare(Model.fileUrlWithVersion("/run/user/1000/omarchy-scrypted/snap-1.jpg", 42), "file:///run/user/1000/omarchy-scrypted/snap-1.jpg?v=42")
   }
 
   function test_camera_ordering_pinning_hiding_and_matching() {

@@ -3,8 +3,9 @@
 
 Standard library only (Python 3.11+). Credentials are read from stdin and stored
 in the system keyring via `secret-tool`; stream URLs and auth tokens stay in
-mode-0600 files under `$XDG_RUNTIME_DIR/omarchy-scrypted` and are never printed
-to stdout or passed in process command lines.
+mode-0600 files under `$XDG_RUNTIME_DIR/omarchy-scrypted` (falling back to
+`${XDG_STATE_HOME:-~/.local/state}/omarchy-scrypted/runtime`) and are never
+printed to stdout or passed in process command lines.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import re
 import shutil
 import socket
 import ssl
+import stat
 import struct
 import subprocess
 import sys
@@ -27,7 +29,7 @@ from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
+from urllib.request import HTTPHandler, HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 KEYRING_SERVICE = "omarchy-scrypted"
 MAX_CAMERAS = 64
@@ -86,12 +88,19 @@ def config_path() -> Path:
     return config_dir() / "scrypted.json"
 
 
+def xdg_state_home() -> Path:
+    raw = os.environ.get("XDG_STATE_HOME", "").strip()
+    return Path(raw).expanduser() if raw else Path.home() / ".local" / "state"
+
+
 def runtime_dir() -> Path:
     base = os.environ.get("XDG_RUNTIME_DIR", "").strip()
     if base:
         target = Path(base) / "omarchy-scrypted"
     else:
-        target = Path(tempfile.gettempdir()) / f"omarchy-scrypted-{os.getuid()}"
+        parent = xdg_state_home() / "omarchy-scrypted"
+        ensure_private_dir(parent)
+        target = parent / "runtime"
     ensure_private_dir(target)
     return target
 
@@ -101,7 +110,7 @@ def ensure_private_dir(path: Path) -> None:
         raise ScryptedError("ioError", "Refusing to follow symlinked directory.")
     path.mkdir(parents=True, exist_ok=True, mode=0o700)
     st = path.lstat()
-    if st.st_uid != os.getuid():
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
         raise ScryptedError("ioError", "Directory is not owned by the current user.")
     os.chmod(path, 0o700)
 
@@ -166,16 +175,16 @@ def validate_base_url(raw: Any, *, allow_empty: bool = False) -> str:
         if allow_empty:
             return ""
         raise ScryptedError("invalidUrl", "Server URL is required.")
-    if len(text) > MAX_URL_LENGTH or CONTROL_RE.search(text):
+    if len(text) > MAX_URL_LENGTH or CONTROL_RE.search(text) or any(ch.isspace() for ch in text):
         raise ScryptedError("invalidUrl", "Server URL contains invalid characters.")
     if "://" not in text:
         text = "https://" + text
     parsed = urlparse(text)
-    if parsed.scheme not in ("http", "https"):
-        raise ScryptedError("invalidUrl", "Server URL must use http or https.")
+    if parsed.scheme != "https":
+        raise ScryptedError("invalidUrl", "Server URL must use https.")
     if not parsed.hostname or parsed.username is not None or parsed.password is not None:
         raise ScryptedError("invalidUrl", "Server URL must not embed credentials.")
-    if parsed.query or parsed.fragment:
+    if parsed.query or parsed.fragment or parsed.params:
         raise ScryptedError("invalidUrl", "Server URL must not include query or fragment.")
     try:
         _ = parsed.port
@@ -329,8 +338,21 @@ class _NoRedirectHandler(HTTPRedirectHandler):
         raise HTTPError(req.full_url, code, f"Redirect refused ({msg})", headers, None)
 
 
+class _RejectHttpHandler(HTTPHandler):
+    """Refuse cleartext HTTP requests at the transport layer as defense-in-depth."""
+
+    def http_open(self, req):  # type: ignore[override]
+        raise ScryptedError("invalidUrl", "Server URL must use https.")
+
+
 def open_no_redirect(req: Request, *, allow_self_signed: bool, timeout: float):
-    opener = build_opener(_NoRedirectHandler(), HTTPSHandler(context=ssl_context(allow_self_signed)))
+    if urlparse(req.full_url).scheme != "https":
+        raise ScryptedError("invalidUrl", "Server URL must use https.")
+    opener = build_opener(
+        _NoRedirectHandler(),
+        _RejectHttpHandler(),
+        HTTPSHandler(context=ssl_context(allow_self_signed)),
+    )
     return opener.open(req, timeout=timeout)
 
 
@@ -361,8 +383,8 @@ def tcp_reachable(host: str, port: int, timeout: float = PROBE_TIMEOUT_SECONDS) 
 
 def pick_active_server(cfg: dict[str, Any]) -> tuple[str, str]:
     """Return (base_url, route) trying primaryUrl first and optional fallbackUrl second."""
-    primary = cfg.get("primaryUrl") or ""
-    fallback = cfg.get("fallbackUrl") or ""
+    primary = validate_base_url(cfg.get("primaryUrl") or "", allow_empty=True)
+    fallback = validate_base_url(cfg.get("fallbackUrl") or "", allow_empty=True)
     if not primary and not fallback:
         raise ScryptedError("unconfigured", "Configure a Scrypted server URL first.")
     candidates: list[tuple[str, str]] = []
@@ -373,7 +395,7 @@ def pick_active_server(cfg: dict[str, Any]) -> tuple[str, str]:
 
     for base_url, route in candidates:
         parsed = urlparse(base_url)
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        port = parsed.port or 443
         if parsed.hostname and tcp_reachable(parsed.hostname, port, timeout=PROBE_TIMEOUT_SECONDS):
             return base_url, route
 
@@ -388,11 +410,12 @@ def login_scrypted(
     *,
     allow_self_signed: bool,
 ) -> tuple[str, float]:
+    clean_url = validate_base_url(base_url)
     body = json.dumps(
         {"username": username, "password": password, "maxAge": 3_600_000}
     ).encode("utf-8")
     req = Request(
-        f"{base_url.rstrip('/')}/login",
+        f"{clean_url}/login",
         data=body,
         headers={"Content-Type": "application/json", "Accept": "application/json"},
         method="POST",
@@ -403,9 +426,11 @@ def login_scrypted(
         ) as resp:
             raw = resp.read(MAX_JSON_BYTES + 1)
     except HTTPError as exc:
-        if exc.code in (401, 403):
+        code = exc.code
+        exc.close()
+        if code in (401, 403):
             raise ScryptedError("authFailed", "Scrypted rejected the login credentials.") from exc
-        raise ScryptedError("unreachable", f"Scrypted returned HTTP {exc.code}.") from exc
+        raise ScryptedError("unreachable", f"Scrypted returned HTTP {code}.") from exc
     except ssl.SSLCertVerificationError as exc:
         raise ScryptedError("tlsError", "TLS certificate verification failed.") from exc
     except URLError as exc:
@@ -425,24 +450,38 @@ def login_scrypted(
     if not isinstance(payload, dict) or payload.get("error"):
         raise ScryptedError("authFailed", "Scrypted rejected the login credentials.")
     auth = payload.get("authorization")
-    if not isinstance(auth, str) or not auth.startswith("Bearer "):
+    if not isinstance(auth, str) or not auth.startswith("Bearer ") or CONTROL_RE.search(auth):
         raise ScryptedError("authFailed", "Scrypted login did not return a bearer token.")
     expires_at = time.time() + 3000.0
     return auth, expires_at
 
 
 def ensure_session(cfg: dict[str, Any], *, force_refresh: bool = False) -> dict[str, Any]:
+    primary = validate_base_url(cfg.get("primaryUrl") or "", allow_empty=True)
+    fallback = validate_base_url(cfg.get("fallbackUrl") or "", allow_empty=True)
+    allowed_urls = {url for url in (primary, fallback) if url}
+    if not allowed_urls:
+        raise ScryptedError("unconfigured", "Configure a Scrypted server URL first.")
+
     now = time.time()
     cached = read_json_file(session_path(), {})
-    if (
-        not force_refresh
-        and isinstance(cached, dict)
-        and cached.get("authorization")
-        and float(cached.get("expiresAt", 0)) > now + 60
-        and cached.get("baseUrl") in (cfg.get("primaryUrl"), cfg.get("fallbackUrl"))
-        and cached.get("username") == cfg.get("username")
-    ):
-        return cached
+    if not force_refresh and isinstance(cached, dict):
+        try:
+            cached_url = validate_base_url(cached.get("baseUrl") or "", allow_empty=False)
+            cached_expires = float(cached.get("expiresAt", 0))
+        except (ScryptedError, TypeError, ValueError):
+            cached_url = ""
+            cached_expires = 0.0
+        cached_auth = cached.get("authorization")
+        if (
+            isinstance(cached_auth, str)
+            and cached_auth.startswith("Bearer ")
+            and not CONTROL_RE.search(cached_auth)
+            and cached_expires > now + 60
+            and cached_url in allowed_urls
+            and cached.get("username") == cfg.get("username")
+        ):
+            return {**cached, "baseUrl": cached_url}
 
     username = str(cfg.get("username") or "").strip()
     if not username:
@@ -556,18 +595,22 @@ class ScryptedRpcClient:
             self.sock = None
 
     def connect(self) -> None:
-        parsed = urlparse(self.base_url)
+        clean_url = validate_base_url(self.base_url)
+        if not isinstance(self.authorization, str) or CONTROL_RE.search(self.authorization):
+            raise ScryptedError("authFailed", "Invalid Scrypted session token.")
+        parsed = urlparse(clean_url)
         host = parsed.hostname
         if not host:
             raise ScryptedError("invalidUrl", "Invalid server host.")
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        port = parsed.port or 443
         try:
             raw = socket.create_connection((host, port), timeout=self.timeout)
-            if parsed.scheme == "https":
+            try:
                 ctx = ssl_context(self.allow_self_signed)
                 self.sock = ctx.wrap_socket(raw, server_hostname=host)
-            else:
-                self.sock = raw
+            except BaseException:
+                raw.close()
+                raise
             self.sock.settimeout(self.timeout)
         except ssl.SSLCertVerificationError as exc:
             raise ScryptedError("tlsError", "TLS certificate verification failed.") from exc
@@ -993,11 +1036,12 @@ def fetch_snapshot_jpeg(
     allow_self_signed: bool = False,
     timeout: float = SNAPSHOT_TIMEOUT_SECONDS,
 ) -> bytes:
+    clean_url = validate_base_url(base_url)
     cid = safe_camera_id(camera_id)
     clamped_width = max(160, min(1920, int(width)))
     timeout_ms = int(max(3000, min(20000, timeout * 1000)))
     url = (
-        f"{base_url.rstrip('/')}/endpoint/@scrypted/snapshot/hotlink-ok/"
+        f"{clean_url}/endpoint/@scrypted/snapshot/hotlink-ok/"
         f"{cid}/Camera/frame.jpg?width={clamped_width}&timeout={timeout_ms}"
     )
     req = Request(url, headers={"Authorization": authorization})
@@ -1006,12 +1050,19 @@ def fetch_snapshot_jpeg(
             ctype = str(resp.headers.get("Content-Type", "")).lower()
             data = resp.read(MAX_SNAPSHOT_BYTES + 1)
     except HTTPError as exc:
-        if exc.code in (401, 403):
+        code = exc.code
+        exc.close()
+        if code in (401, 403):
             raise ScryptedError("authFailed", "Snapshot authorization expired.") from exc
-        raise ScryptedError("snapshotFailed", f"Snapshot HTTP {exc.code}.") from exc
+        raise ScryptedError("snapshotFailed", f"Snapshot HTTP {code}.") from exc
     except ssl.SSLCertVerificationError as exc:
         raise ScryptedError("tlsError", "TLS certificate verification failed.") from exc
-    except (URLError, OSError) as exc:
+    except URLError as exc:
+        reason = getattr(exc, "reason", None)
+        if isinstance(reason, ssl.SSLCertVerificationError):
+            raise ScryptedError("tlsError", "TLS certificate verification failed.") from exc
+        raise ScryptedError("snapshotFailed", "Snapshot request failed.") from exc
+    except OSError as exc:
         raise ScryptedError("snapshotFailed", "Snapshot request failed.") from exc
 
     if len(data) > MAX_SNAPSHOT_BYTES:

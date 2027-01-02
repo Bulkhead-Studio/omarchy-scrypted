@@ -48,6 +48,8 @@ QtObject {
       }
     }
     onExited: {
+      payload = ""
+      stdinEnabled = false
       var data
       try { data = JSON.parse(scryptedOut.text) }
       catch (err) { data = { status: "error" } }
