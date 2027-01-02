@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "studio.bulkhead.scrypted",
   "name": "Scrypted",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "author": "Bulkhead Studio",
   "license": "MIT",
   "description": "Live Scrypted cameras in the Omarchy bar with multi-window floating Picture-in-Picture",

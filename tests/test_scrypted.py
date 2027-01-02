@@ -686,6 +686,7 @@ class PipLayoutAndSecurityTests(unittest.TestCase):
         self.assertIn("--mute=yes", argv)
         self.assertIn("--aid=no", argv)
         self.assertIn("--no-osc", argv)
+        self.assertIn("--load-context-menu=no", argv)
         self.assertIn("--load-scripts=no", argv)
         self.assertIn("--vo=dmabuf-wayland,gpu-next,wlshm", argv)
         self.assertIn("--idle=yes", argv)

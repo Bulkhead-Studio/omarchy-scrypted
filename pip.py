@@ -490,6 +490,7 @@ def build_mpv_argv(
         "--no-ytdl",
         "--no-resume-playback",
         "--no-osc",
+        "--load-context-menu=no",
         "--load-scripts=no",
         "--no-terminal",
         "--force-window=immediate",
@@ -546,14 +547,13 @@ def open_pip(cfg: dict[str, Any], camera_id: str) -> dict[str, Any]:
         rtsp_reachable = scrypted.probe_rtsp_url(rtsp_url)
 
     bridge_pid = 0
+    reconnect_script: Path | None = Path(__file__).resolve().parent / "mpv-reconnect.lua"
     if rtsp_url and rtsp_reachable:
         stream_url = rtsp_url
         mode = "rtsp"
-        reconnect_script: Path | None = Path(__file__).resolve().parent / "mpv-reconnect.lua"
     else:
         bridge_pid, stream_url = start_mjpeg_bridge(cid)
         mode = "snapshot"
-        reconnect_script = None
 
     sock_path = pip_socket_path(cid)
     try:
